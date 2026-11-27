@@ -1,24 +1,16 @@
 -- Axynth Reborn Menu
--- Built on existing ax.lua architecture + Xeno API + vehicle/money/item spawn
 local _t0 = tick()
 local P = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RS = game:GetService("RunService")
-local L = game:GetService("Lighting")
 local SG = game:GetService("StarterGui")
 local RSto = game:GetService("ReplicatedStorage")
 local CG = game:GetService("CoreGui")
-local TW = game:GetService("TweenService")
 local W = game:GetService("Workspace")
-local Debris = game:GetService("Debris")
-local Http = game:GetService("HttpService")
 local LP = P.LocalPlayer
-local CAM = W.CurrentCamera
-local MS = LP:GetMouse()
 
 print("[Axynth][Reborn] Services OK")
 
--- // Xeno API resolver
 local function xn(name)
     local v = _G[name]
     if v ~= nil then return v end
@@ -42,105 +34,34 @@ X.setreadonly = xn("setreadonly") or xn("set_readonly")
 X.getnamecallmethod = xn("getnamecallmethod") or xn("get_namecall_method")
 X.checkcaller = xn("checkcaller")
 X.hookfunction = xn("hookfunction") or xn("hook_function")
-X.getgenv = xn("getgenv")
-X.getgc = xn("getgc")
-X.getreg = xn("getreg")
-X.getinstances = xn("getinstances")
-X.getscriptbytecode = xn("getscriptbytecode")
-X.getscriptclosure = xn("getscriptclosure")
-X.decompile = xn("decompile")
-X.firesignal = xn("firesignal")
-X.setclipboard = xn("setclipboard")
-X.request = xn("request") or xn("http_request") or xn("syn.request")
-X.queueonteleport = xn("queue_on_teleport")
-X.protectgui = xn("protectgui") or xn("gui_to_gui") or xn("gethui")
-X.identifyexecutor = xn("identifyexecutor")
+X.protectgui = xn("protectgui") or xn("gethui")
 
 local function notify(title, text, dur)
     dur = dur or 5
-    pcall(function()
-        SG:SetCore("SendNotification", {Title = title, Text = text, Duration = dur})
-    end)
+    pcall(function() SG:SetCore("SendNotification", {Title = title, Text = text, Duration = dur}) end)
     if type(Xeno) == "table" and type(Xeno.Notify) == "function" then
         pcall(function() Xeno.Notify(title, text, dur) end)
     end
 end
 
-print("[Axynth][Reborn] Xeno hooks resolved: mm="..type(X.hookmetamethod).." ncm="..type(X.getnamecallmethod).." cc="..type(X.newcclosure))
-
--- // State
 local ST = {
-    enabled = true,
-    esp = false,
-    noclip = false,
-    fly = false,
-    speed = false,
-    speedMult = 2.5,
-    infJump = false,
-    god = false,
-    carGod = false,
-    infFuel = false,
-    noBrake = false,
-    remoteSpy = false,
-    learnMode = false,
-    moneySpam = false,
-    espColor = Color3.fromRGB(255, 0, 255),
-    learnLog = {},
-    blockedLog = {},
-    lastFling = 0,
-    selectedCar = "GT3-R",
-    selectedMoneyMethod = "ATM",
-    espList = {},
-    carList = {
-        "GT3-R", "F500", "Countach 5000 QV", "Civic Coupe", "Qashqai",
-        "S2000", "Ranger Raptor", "X5", "McLaren", "G63", "Rover Velar",
-        "Urus", "Express 3500", "R8", "Huracan Performante", "Nova",
-        "GTR", "Sonata", "Golf IV TDI", "Roadster 2.0", "C63", "Roma",
-        "I8", "Q8", "Skyline", "Boxster GTS", "Mustang GT Drift", "M3",
-        "Supra", "Corvette", "Wrangler Rubicon", "Chiron", "Lancer Evolution 6",
-        "488 Pista", "Skoda Octavia", "Tethorakismeno", "Bm535", "Lancer Evo X",
-        "Navara 1", "Navara 2", "Police Qashqai", "Fortwo", "EkavWrangler", "Sprinter"
-    }
+    carGod = false, infFuel = false, noBrake = false, god = false,
+    noclip = false, speed = false, esp = false, infJump = false,
+    selectedCar = "GT3-R", selectedMoneyMethod = "ATM",
+    carList = {"GT3-R","F500","Countach 5000 QV","Civic Coupe","Qashqai","S2000","Ranger Raptor","X5","McLaren","G63","Rover Velar","Urus","Express 3500","R8","Huracan Performante","Nova","GTR","Sonata","Golf IV TDI","Roadster 2.0","C63","Roma","I8","Q8","Skyline","Boxster GTS","Mustang GT Drift","M3","Supra","Corvette","Wrangler Rubicon","Chiron","Lancer Evolution 6","488 Pista","Skoda Octavia","Tethorakismeno","Bm535","Lancer Evo X","Navara 1","Navara 2","Police Qashqai","Fortwo","EkavWrangler","Sprinter"},
+    blockedLog = {}
 }
 
--- // Anti-ban / namecall hook (preserved + hardened)
-local blockedKeywords = {
-    "anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace",
-    "monitor","watch","scan","validate","verify","check","suspicious","abnormal",
-    "illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip",
-    "fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock",
-    "remotecheck","adminremote","admin"
-}
+local blockedKeywords = {"anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace","monitor","watch","scan","validate","verify","check","suspicious","abnormal","illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip","fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock","remotecheck","adminremote","admin"}
 local whitelistRemotes = {
-    ["HDAdminHDClient.Signals.RequestCommand"]=true,
-    ["HDAdminHDClient.Signals.ExecuteClientCommand"]=true,
-    ["Teams.ChangeJob"]=true,
-    ["efood.efoodJob"]=true,
-    ["efood.acceptOrder"]=true,
-    ["efood.collectedOrder"]=true,
-    ["efood.deliveredOrder"]=true,
-    ["Bank.TablesEvents.Prompt"]=true,
-    ["Bank.TablesEvents.Leave"]=true,
-    ["Bank.TablesEvents.Grab"]=true,
-    ["NoclipEvent"]=true,
-    ["ToggleSirenEvent"]=true,
-    ["Crosshairs.ApplyCrosshair"]=true,
-    ["Cars.CarDealer"]=true,
-    ["Inventory.Inventory"]=true,
-    ["Chat"]=true,
-    ["CreateMafia.RemoteEvent"]=true,
-    ["ThiefSystem.RemoteEvent"]=true,
-    ["Armory.RemoteEvent"]=true,
-    ["Hospital.EKAB"]=true,
-    ["SupermarketEvent.Triggered"]=true,
-    ["ClaimEvent"]=true,
-    ["ATM"]=true,
-    ["WeatherEvent"]=true,
-    ["LoggerEvent"]=true,
-    ["Receipt.Receipt"]=true,
-    ["JobCenter.JobCenter"]=true,
-    ["Garage.Garage"]=true,
-    ["Society.MainEvent"]=true,
+    ["HDAdminHDClient.Signals.RequestCommand"]=true,["HDAdminHDClient.Signals.ExecuteClientCommand"]=true,["Teams.ChangeJob"]=true,
+    ["efood.efoodJob"]=true,["efood.acceptOrder"]=true,["efood.collectedOrder"]=true,["efood.deliveredOrder"]=true,
+    ["Bank.TablesEvents.Prompt"]=true,["Bank.TablesEvents.Leave"]=true,["Bank.TablesEvents.Grab"]=true,
+    ["NoclipEvent"]=true,["ToggleSirenEvent"]=true,["Crosshairs.ApplyCrosshair"]=true,["Cars.CarDealer"]=true,
+    ["Inventory.Inventory"]=true,["Chat"]=true,["CreateMafia.RemoteEvent"]=true,["ThiefSystem.RemoteEvent"]=true,
+    ["Armory.RemoteEvent"]=true,["Hospital.EKAB"]=true,["SupermarketEvent.Triggered"]=true,["ClaimEvent"]=true,
+    ["ATM"]=true,["WeatherEvent"]=true,["LoggerEvent"]=true,["Receipt.Receipt"]=true,["JobCenter.JobCenter"]=true,
+    ["Garage.Garage"]=true,["Society.MainEvent"]=true
 }
 
 local function isBlocked(name)
@@ -152,22 +73,19 @@ local function isBlocked(name)
     return false
 end
 
-local function fireRemoteSafely(remote, ...)
+local function fireRemoteSafely(remote, args)
     if not remote then return false end
     local name = remote.Name
-    local full = remote:GetFullName()
     if isBlocked(name) and not whitelistRemotes[name] then
         table.insert(ST.blockedLog, {time = tick(), remote = name})
         if #ST.blockedLog > 50 then table.remove(ST.blockedLog, 1) end
         return false
     end
     local ok, err = pcall(function()
-        if remote:IsA("RemoteEvent") then
-            remote:FireServer(...)
+        if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
+            remote:FireServer(unpack(args))
         elseif remote:IsA("RemoteFunction") then
-            return remote:InvokeServer(...)
-        elseif remote:IsA("UnreliableRemoteEvent") then
-            remote:FireServer(...)
+            return remote:InvokeServer(unpack(args))
         end
     end)
     if not ok then
@@ -178,7 +96,6 @@ local function fireRemoteSafely(remote, ...)
     return true
 end
 
--- // Remote finder by path hint
 local function findRemote(pathHint)
     local parts = {}
     for part in string.gmatch(pathHint, "[^%.]+") do table.insert(parts, part) end
@@ -190,18 +107,12 @@ local function findRemote(pathHint)
     return cur
 end
 
--- // Vehicle module
 local function getLocalVehicle()
     local char = LP.Character
     if not char then return nil end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return nil end
     for _, v in pairs(W:GetDescendants()) do
-        if v:IsA("VehicleSeat") or v:IsA("Seat") then
-            local occ = v.Occupant
-            if occ and occ.Parent == char then
-                return v.Parent
-            end
+        if (v:IsA("VehicleSeat") or v:IsA("Seat")) and v.Occupant and v.Occupant.Parent == char then
+            return v.Parent
         end
     end
     return nil
@@ -215,20 +126,14 @@ local function setCarProperty(vehicle, prop, val)
                 if prop == "Anchored" then d.Anchored = val end
                 if prop == "CanCollide" then d.CanCollide = val end
             end
-            if d:IsA("VehicleSeat") or d:IsA("Seat") then
-                if prop == "MaxSpeed" then d.MaxSpeed = val end
-            end
-        end
-        for _, plugin in pairs(vehicle:GetDescendants()) do
-            local n = string.lower(plugin.Name)
-            if string.find(n, "fuel", 1, true) or string.find(n, "engine", 1, true) then
+            if (d:IsA("VehicleSeat") or d:IsA("Seat")) and prop == "MaxSpeed" then d.MaxSpeed = val end
+            local n = string.lower(d.Name)
+            if (string.find(n, "fuel", 1, true) or string.find(n, "engine", 1, true)) then
                 if prop == "Fuel" then
-                    pcall(function() plugin.Fuel = val end)
-                    pcall(function() plugin:SetAttribute("Fuel", val) end)
+                    pcall(function() d.Fuel = val end)
+                    pcall(function() d:SetAttribute("Fuel", val) end)
                 end
-                if prop == "Health" then
-                    pcall(function() plugin.Health = val end)
-                end
+                if prop == "Health" then pcall(function() d.Health = val end) end
             end
         end
     end)
@@ -237,8 +142,6 @@ end
 function ST.toggleCarGod(state)
     ST.carGod = state
     if state then
-        local veh = getLocalVehicle()
-        if veh then setCarProperty(veh, "Health", math.huge) end
         RS.Stepped:Connect(function()
             if not ST.carGod then return end
             local veh = getLocalVehicle()
@@ -273,19 +176,18 @@ function ST.spawnCar(carName)
     carName = carName or ST.selectedCar
     local dealer = findRemote("Cars.CarDealer")
     if dealer then
-        fireRemoteSafely(dealer, carName)
+        fireRemoteSafely(dealer, {carName})
         notify("Axynth", "Spawning "..carName, 3)
         return
     end
     local garage = findRemote("Garage.Garage")
     if garage then
-        fireRemoteSafely(garage, "Spawn", carName)
-        fireRemoteSafely(garage, carName)
+        fireRemoteSafely(garage, {"Spawn", carName})
+        fireRemoteSafely(garage, {carName})
         notify("Axynth", "Garage spawn "..carName, 3)
     end
 end
 
--- // Money / item spawner
 function ST.spawnMoney(amount, method)
     method = method or ST.selectedMoneyMethod
     amount = amount or 10000
@@ -297,9 +199,9 @@ function ST.spawnMoney(amount, method)
     elseif method == "Efood" then remote = findRemote("efood.efoodJob")
     end
     if remote then
-        fireRemoteSafely(remote, amount, "collect")
-        fireRemoteSafely(remote, tostring(amount))
-        fireRemoteSafely(remote, amount)
+        fireRemoteSafely(remote, {amount, "collect"})
+        fireRemoteSafely(remote, {tostring(amount)})
+        fireRemoteSafely(remote, {amount})
         notify("Axynth", "Money fired via "..method, 3)
     else
         notify("Axynth", "Remote not found: "..method, 3)
@@ -314,23 +216,22 @@ function ST.spawnItem(itemName, amount)
     local supermarket = findRemote("SupermarketEvent.Triggered")
     local fired = false
     if inv then
-        fireRemoteSafely(inv, "AddItem", itemName, amount)
-        fireRemoteSafely(inv, itemName, amount)
+        fireRemoteSafely(inv, {"AddItem", itemName, amount})
+        fireRemoteSafely(inv, {itemName, amount})
         fired = true
     end
     if armory then
-        fireRemoteSafely(armory, itemName, amount)
+        fireRemoteSafely(armory, {itemName, amount})
         fired = true
     end
     if supermarket then
-        fireRemoteSafely(supermarket, itemName, amount)
+        fireRemoteSafely(supermarket, {itemName, amount})
         fired = true
     end
     if fired then notify("Axynth", "Item fired: "..itemName, 3)
     else notify("Axynth", "No inventory remote found", 3) end
 end
 
--- // Anticheat bypass
 local function installBypass()
     if not X.hookmetamethod or not X.getrawmetatable or not X.setreadonly or not X.getnamecallmethod or not X.newcclosure then
         notify("Axynth", "Executor missing hook APIs", 5)
@@ -363,7 +264,6 @@ local function installBypass()
     end
 end
 
--- // ESP
 function ST.toggleESP(state)
     ST.esp = state
     if state then
@@ -372,9 +272,8 @@ function ST.toggleESP(state)
             for _, plr in pairs(P:GetPlayers()) do
                 if plr ~= LP and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
                     local hrp = plr.Character.HumanoidRootPart
-                    local gui = hrp:FindFirstChild("AxESP")
-                    if not gui then
-                        gui = Instance.new("BillboardGui")
+                    if not hrp:FindFirstChild("AxESP") then
+                        local gui = Instance.new("BillboardGui")
                         gui.Name = "AxESP"
                         gui.Size = UDim2.new(0, 100, 0, 40)
                         gui.StudsOffset = Vector3.new(0, 3, 0)
@@ -382,7 +281,7 @@ function ST.toggleESP(state)
                         local tl = Instance.new("TextLabel")
                         tl.Size = UDim2.new(1, 0, 1, 0)
                         tl.BackgroundTransparency = 1
-                        tl.TextColor3 = ST.espColor
+                        tl.TextColor3 = Color3.fromRGB(255, 0, 255)
                         tl.TextStrokeTransparency = 0
                         tl.Text = plr.Name
                         tl.Parent = gui
@@ -401,7 +300,6 @@ function ST.toggleESP(state)
     end
 end
 
--- // Noclip
 function ST.toggleNoclip(state)
     ST.noclip = state
     if state then
@@ -417,21 +315,15 @@ function ST.toggleNoclip(state)
     end
 end
 
--- // Speed
 function ST.toggleSpeed(state)
     ST.speed = state
-    if state then
-        local char = LP.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.WalkSpeed = ST.speedMult * 16 end
-    else
-        local char = LP.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.WalkSpeed = 16 end
+    local char = LP.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        if state then hum.WalkSpeed = 40 else hum.WalkSpeed = 16 end
     end
 end
 
--- // Godmode
 function ST.toggleGod(state)
     ST.god = state
     local char = LP.Character
@@ -446,7 +338,13 @@ function ST.toggleGod(state)
     end
 end
 
--- // Remote inspector
+UIS.JumpRequest:Connect(function()
+    if ST.infJump and LP.Character then
+        local hum = LP.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
 local function openRemoteInspector()
     local screen = Instance.new("ScreenGui")
     screen.Name = "AxInspector"
@@ -500,8 +398,6 @@ local function openRemoteInspector()
     btn.Parent = frame
 
     local log = {}
-    local maxLines = 40
-
     local function addLine(text)
         local lbl = Instance.new("TextLabel")
         lbl.Size = UDim2.new(1, -10, 0, 18)
@@ -512,55 +408,55 @@ local function openRemoteInspector()
         lbl.TextXAlignment = Enum.TextXAlignment.Left
         lbl.Parent = list
         table.insert(log, lbl)
-        if #log > maxLines then
+        if #log > 40 then
             log[1]:Destroy()
             table.remove(log, 1)
         end
         list.CanvasSize = UDim2.new(0, 0, 0, #log * 22)
     end
 
-    local oldNC = rawget(getrawmetatable(game), "__namecall")
-    local obs = function(self, ...)
-        local method = (type(X.getnamecallmethod) == "function") and X.getnamecallmethod() or ""
-        if (method == "FireServer" or method == "InvokeServer") and type(self) == "Instance" then
-            local name = self:GetFullName()
-            local args = {...}
-            local str = name .. " | "
-            for i = 1, math.min(#args, 6) do
-                local a = args[i]
-                local t = typeof(a)
-                if t == "string" then str = str .. "\"" .. string.sub(a, 1, 40) .. "\" "
-                elseif t == "number" then str = str .. tostring(a) .. " "
-                elseif t == "boolean" then str = str .. tostring(a) .. " "
-                elseif t == "Instance" then str = str .. a:GetFullName() .. " "
-                elseif t == "Vector3" then str = str .. "V3(" .. math.floor(a.X) .. "," .. math.floor(a.Y) .. "," .. math.floor(a.Z) .. ") "
-                elseif t == "CFrame" then str = str .. "CF "
-                else str = str .. t .. " "
+    local ok, mt2 = pcall(getrawmetatable, game)
+    if ok then
+        local oldNC = rawget(mt2, "__namecall")
+        local obs = function(self, ...)
+            local method = (type(X.getnamecallmethod) == "function") and X.getnamecallmethod() or ""
+            if (method == "FireServer" or method == "InvokeServer") and type(self) == "Instance" then
+                local args = {...}
+                local name = self:GetFullName()
+                local str = name .. " | "
+                for i = 1, math.min(#args, 6) do
+                    local a = args[i]
+                    local t = typeof(a)
+                    if t == "string" then str = str .. "\"" .. string.sub(a, 1, 40) .. "\" "
+                    elseif t == "number" then str = str .. tostring(a) .. " "
+                    elseif t == "boolean" then str = str .. tostring(a) .. " "
+                    elseif t == "Instance" then str = str .. a:GetFullName() .. " "
+                    elseif t == "Vector3" then str = str .. "V3(" .. math.floor(a.X) .. "," .. math.floor(a.Y) .. "," .. math.floor(a.Z) .. ") "
+                    elseif t == "CFrame" then str = str .. "CF "
+                    else str = str .. t .. " "
+                    end
                 end
+                addLine(str)
             end
-            addLine(str)
+            return oldNC(self, unpack(args))
         end
-        return oldNC(self, unpack(...))
+        local hc = X.newcclosure and X.newcclosure(obs) or obs
+        pcall(function()
+            pcall(X.setreadonly, mt2, false)
+            rawset(mt2, "__namecall", hc)
+            pcall(X.setreadonly, mt2, true)
+        end)
     end
-    local mt2 = getrawmetatable(game)
-    setreadonly(mt2, false)
-    rawset(mt2, "__namecall", newcclosure(obs))
-    setreadonly(mt2, true)
 
     btn.MouseButton1Click:Connect(function()
         local path = input.Text
         local rem = findRemote(path)
-        if rem then
-            addLine("FOUND: " .. path .. " (" .. rem.ClassName .. ")")
-        else
-            addLine("NOT FOUND: " .. path)
-        end
+        if rem then addLine("FOUND: " .. path .. " (" .. rem.ClassName .. ")") else addLine("NOT FOUND: " .. path) end
     end)
 
     notify("Axynth", "Inspector opened. Fire remotes normally to capture args.", 6)
 end
 
--- // Menu UI
 local function buildMenu()
     local screen = Instance.new("ScreenGui")
     screen.Name = "AxynthMenu"
@@ -643,7 +539,7 @@ local function buildMenu()
         return s
     end
 
-    local function toggle(label, stateVar, callback)
+    local function toggle(label, callback)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, -10, 0, 30)
         btn.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
@@ -652,26 +548,27 @@ local function buildMenu()
         btn.Font = Enum.Font.Gotham
         btn.Text = label .. ": OFF"
         btn.Parent = scroll
+        local state = false
         btn.MouseButton1Click:Connect(function()
-            stateVar = not stateVar
-            callback(stateVar)
-            btn.Text = label .. ": " .. (stateVar and "ON" or "OFF")
-            btn.BackgroundColor3 = stateVar and Color3.fromRGB(60, 160, 90) or Color3.fromRGB(35, 35, 42)
+            state = not state
+            callback(state)
+            btn.Text = label .. ": " .. (state and "ON" or "OFF")
+            btn.BackgroundColor3 = state and Color3.fromRGB(60, 160, 90) or Color3.fromRGB(35, 35, 42)
         end)
         return btn
     end
 
     section("PLAYER")
-    toggle("Godmode", ST.god, ST.toggleGod)
-    toggle("Noclip", ST.noclip, ST.toggleNoclip)
-    toggle("Speed", ST.speed, ST.toggleSpeed)
-    toggle("Inf Jump", ST.infJump, function(s) ST.infJump = s end)
-    toggle("ESP", ST.esp, ST.toggleESP)
+    toggle("Godmode", ST.toggleGod)
+    toggle("Noclip", ST.toggleNoclip)
+    toggle("Speed", ST.toggleSpeed)
+    toggle("Inf Jump", function(s) ST.infJump = s end)
+    toggle("ESP", ST.toggleESP)
 
     section("VEHICLE")
-    toggle("Car Godmode", ST.carGod, ST.toggleCarGod)
-    toggle("Infinite Fuel", ST.infFuel, ST.toggleInfFuel)
-    toggle("No Brake", ST.noBrake, ST.toggleNoBrake)
+    toggle("Car Godmode", ST.toggleCarGod)
+    toggle("Infinite Fuel", ST.toggleInfFuel)
+    toggle("No Brake", ST.toggleNoBrake)
 
     local carLabel = Instance.new("TextLabel")
     carLabel.Size = UDim2.new(1, -10, 0, 20)
@@ -810,9 +707,7 @@ local function buildMenu()
     bypassBtn.Parent = scroll
     bypassBtn.MouseButton1Click:Connect(installBypass)
 
-    close.MouseButton1Click:Connect(function()
-        screen:Destroy()
-    end)
+    close.MouseButton1Click:Connect(function() screen:Destroy() end)
 
     UIS.InputBegan:Connect(function(input, gpe)
         if gpe then return end
@@ -824,16 +719,6 @@ local function buildMenu()
     notify("Axynth Reborn", "Loaded. RightShift to toggle menu.", 5)
 end
 
--- // InfJump
-UIS.JumpRequest:Connect(function()
-    if ST.infJump and LP.Character then
-        local hum = LP.Character:FindFirstChildOfClass("Humanoid")
-        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-    end
-end)
-
--- // Init
 installBypass()
 task.delay(1, buildMenu)
-
 print("[Axynth][Reborn] Loaded in " .. string.format("%.2f", tick() - _t0) .. "s")
