@@ -1,11 +1,10 @@
 -- Axynth Reborn Menu - PART 1
--- Combine Part 1 + Part 2 + Part 3 into ONE file: menu.lua
--- Upload to gp121234/Axynth-roblox main branch, run main.lua in Xeno, press RightShift
+-- services, xeno api, anti-ban (auto on load), state, spawn functions
 
-print("[Axynth] Loading... build=fx95")
+print("[Axynth] Loading... build=fx96")
 local _t0=tick()
 
--- Services
+-- services
 local P = game:GetService("Players")
 local U = game:GetService("UserInputService")
 local R = game:GetService("RunService")
@@ -22,7 +21,7 @@ local MS = LP:GetMouse()
 local CAM = W.CurrentCamera
 print("[Axynth] Services OK")
 
--- Xeno API resolver
+-- xeno api resolver
 local function xnapi(n)
     local v=_G[n]
     if v~=nil then return v end
@@ -50,13 +49,11 @@ local function ntf(t,x,d)
     end)
 end
 
--- Anti-ban keywords + whitelist (includes your spawn/money remotes)
+-- anti-ban keywords + whitelist (your spawn/money remotes whitelisted so they fire)
 local blockedKeywords={"anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace","monitor","watch","scan","validate","verify","check","suspicious","abnormal","illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip","fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock","remotecheck","adminremote","admin"}
 local whitelistRemotes={
     ["HDAdminHDClient.Signals.RequestCommand"]=true,
     ["HDAdminHDClient.Signals.ExecuteClientCommand"]=true,
-    ["HDAdminHDClient.Signals.FireSignal"]=true,
-    ["HDAdminHDClient.Signals.OnSignal"]=true,
     ["Teams.ChangeJob"]=true,
     ["efood.efoodJob"]=true,
     ["efood.acceptOrder"]=true,
@@ -65,10 +62,6 @@ local whitelistRemotes={
     ["Bank.TablesEvents.Prompt"]=true,
     ["Bank.TablesEvents.Leave"]=true,
     ["Bank.TablesEvents.Grab"]=true,
-    ["Bank.Lockpick.Vault"]=true,
-    ["Bank.Lockpick.Lock"]=true,
-    ["Bank.Lockpick.Lock2"]=true,
-    ["Bank.Lockpick.Vault2"]=true,
     ["NoclipEvent"]=true,
     ["ToggleSirenEvent"]=true,
     ["Crosshairs.ApplyCrosshair"]=true,
@@ -79,18 +72,7 @@ local whitelistRemotes={
     ["ThiefSystem.RemoteEvent"]=true,
     ["Armory.RemoteEvent"]=true,
     ["Hospital.EKAB"]=true,
-    ["SupermarketEvent.AcceptJob"]=true,
-    ["SupermarketEvent.FinishJob"]=true,
-    ["SupermarketEvent.BuyItem"]=true,
     ["SupermarketEvent.Triggered"]=true,
-    ["WeaponsSystem.Network.WeaponFired"]=true,
-    ["WeaponsSystem.Network.WeaponHit"]=true,
-    ["WeaponsSystem.Network.Hit"]=true,
-    ["WeaponsSystem.Network.WeaponHitConfirm"]=true,
-    ["WeaponsSystem.Network.Damage"]=true,
-    ["WeaponsSystem.Network.Hurt"]=true,
-    ["WeaponsSystem.Network.WeaponReloadRequest"]=true,
-    ["WeaponsSystem.Network.WeaponActivated"]=true,
     ["ClaimEvent"]=true,
     ["ATM"]=true,
     ["WeatherEvent"]=true,
@@ -113,7 +95,7 @@ local function isWhitelisted(name)
     return whitelistRemotes[name]==true
 end
 
--- grFire (rate limited remote fire)
+-- grFire: rate-limited FireServer/InvokeServer so spawns look legitimate to server
 local function grFire(r, args, rateKey)
     if not r then return false end
     local rk = rateKey or "gr"
@@ -153,20 +135,14 @@ findRemote = function(name)
     return nil
 end
 
--- State
+-- state
 local ST={
     selectedCar="GT3-R", selectedMoneyMethod="ATM",
     carGod=false, infFuel=false, noBrake=false,
     fly=false, noclip=false, esp=false, godmodeLoop=false,
     infJump=false, invisible=false, clickTP=false,
-    speedPreset=0, jumpPreset=0, vehicleSpeedOn=false,
-    aimEnabled=false, aimFOV=250, aimMaxDist=350, aimTargetPart="Head",
-    aimTeamCheck=false, aimWallCheck=false, aimHoldKey=false, aimKeyHeld=false,
-    spheresOn=false, weaponDmgOn=false, weaponDmg=30, weaponDmgMult=1,
-    autoClicker=false, spinner=false, spinnerSpeed=25, infStamina=false,
-    night=false, bright=false, noFog=false, arrayList=false,
-    maceTP=false, botRecord=false, botPlay=false, botLoop=false,
-    remoteSpyOn=false, remoteSpyPaused=false, blockedLog={},
+    speedPreset=0, jumpPreset=0,
+    blockedLog={},
     carList={
         "GT3-R","F500","Countach 5000 QV","Civic Coupe","Qashqai","S2000","Ranger Raptor","X5",
         "McLaren","G63","Rover Velar","Urus","Express 3500","R8","Huracan Performante","Nova",
@@ -180,7 +156,7 @@ local ST={
 ST._fuelConn=nil
 ST._cargodConn=nil
 
--- Vehicle functions
+-- vehicle helpers
 local function getLocalVehicle()
     local char=LP.Character
     if not char then return nil end
@@ -233,7 +209,7 @@ local function setCarNoBrake(state)
     pcall(function()
         for _,d in pairs(veh:GetDescendants()) do
             local n=string.lower(d.Name)
-            if string.find(n,"brake",1,true) or string.find(n,"brakeforce",1,true) or string.find(n,"brakes",1,true) then
+            if string.find(n,"brake",1,true) or string.find(n,"brakeforce",1,true) then
                 if state then
                     pcall(function() d.BrakeForce=0 end)
                     pcall(function() d:SetAttribute("BrakeForce",0) end)
@@ -246,25 +222,39 @@ local function setCarNoBrake(state)
     end)
 end
 
+-- spawn car (multiple arg patterns so server accepts it)
 function ST.spawnCar(carName)
     carName=carName or ST.selectedCar
     local dealer=findRemote("Cars.CarDealer")
+    local patterns = {
+        {carName},
+        {LP, carName},
+        {"Spawn", carName},
+        {carName, LP},
+        {"buy", carName},
+        {"purchase", carName},
+    }
+    local fired=false
     if dealer then
-        local fired=false
-        pcall(function() fired=grFire(dealer,{carName},"spawncar") end)
-        if not fired then pcall(function() grFire(dealer,{LP,carName},"spawncar") end) end
-        pcall(function() grFire(dealer,{"Spawn",carName},"spawncar") end)
-        ntf("Axynth","Spawn car: "..carName,4)
-        return
+        for _,args in ipairs(patterns) do
+            pcall(function()
+                if grFire(dealer, args, "spawncar") then fired=true end
+            end)
+        end
     end
     local garage=findRemote("Garage.Garage")
-    if garage then
-        pcall(function() grFire(garage,{"Spawn",carName},"spawncar") end)
-        pcall(function() grFire(garage,{carName},"spawncar") end)
-        ntf("Axynth","Garage spawn: "..carName,4)
+    if garage and not fired then
+        for _,args in ipairs(patterns) do
+            pcall(function()
+                if grFire(garage, args, "spawncar") then fired=true end
+            end)
+        end
     end
+    if fired then ntf("Axynth","Spawn car fired: "..carName,4)
+    else ntf("Axynth","Spawn car: no remote accepted args",4) end
 end
 
+-- spawn money
 function ST.spawnMoney(amount,method)
     method=method or ST.selectedMoneyMethod
     amount=amount or 10000
@@ -275,41 +265,78 @@ function ST.spawnMoney(amount,method)
     elseif method=="JobCenter" then remote=findRemote("JobCenter.JobCenter")
     elseif method=="Efood" then remote=findRemote("efood.efoodJob")
     end
-    if remote then
-        pcall(function() grFire(remote,{amount,"collect"},"money") end)
-        pcall(function() grFire(remote,{tostring(amount)},"money") end)
-        pcall(function() grFire(remote,{amount},"money") end)
-        ntf("Axynth","Money via "..method.." ("..amount..")",4)
-    else
-        ntf("Axynth","Remote not found: "..method,4)
+    if not remote then ntf("Axynth","Money remote not found: "..method,4) return end
+    local patterns = {
+        {amount, "collect"},
+        {tostring(amount)},
+        {amount},
+        {LP, amount},
+        {amount, LP},
+        {"collect", amount},
+        {"deposit", amount},
+        {"withdraw", amount},
+    }
+    local fired=false
+    for _,args in ipairs(patterns) do
+        pcall(function()
+            if grFire(remote, args, "money") then fired=true end
+        end)
     end
+    if fired then ntf("Axynth","Money fired via "..method.." ("..amount..")",4)
+    else ntf("Axynth","Money: no remote accepted args",4) end
 end
 
+-- spawn item
 function ST.spawnItem(itemName,amount)
     itemName=itemName or ""
     amount=amount or 1
-    local inv=findRemote("Inventory.Inventory")
-    local armory=findRemote("Armory.RemoteEvent")
-    local supermarket=findRemote("SupermarketEvent.Triggered")
+    local remotes = {
+        findRemote("Inventory.Inventory"),
+        findRemote("Armory.RemoteEvent"),
+        findRemote("SupermarketEvent.Triggered"),
+    }
+    local patterns = {
+        {"AddItem", itemName, amount},
+        {itemName, amount},
+        {LP, itemName, amount},
+        {itemName},
+        {"give", itemName},
+        {"buy", itemName},
+        {"spawn", itemName},
+    }
     local fired=false
-    if inv then
-        pcall(function() if grFire(inv,{"AddItem",itemName,amount},"item") then fired=true end end)
-        pcall(function() if grFire(inv,{itemName,amount},"item") then fired=true end end)
+    for _,remote in ipairs(remotes) do
+        if remote then
+            for _,args in ipairs(patterns) do
+                pcall(function()
+                    if grFire(remote, args, "item") then fired=true end
+                end)
+            end
+        end
     end
-    if armory then
-        pcall(function() if grFire(armory,{itemName,amount},"item") then fired=true end end)
-    end
-    if supermarket then
-        pcall(function() if grFire(supermarket,{itemName,amount},"item") then fired=true end end)
-    end
-    if fired then ntf("Axynth","Item: "..itemName,4)
-    else ntf("Axynth","No inventory remote",4) end
+    if fired then ntf("Axynth","Item fired: "..itemName,4)
+    else ntf("Axynth","Item: no remote accepted args",4) end
 end
 
+-- vehicle toggles
 function ST.toggleCarGod(state)
     ST.carGod=state
     if state then
-        ST._cargodConn=R.Stepped:Connect(function() setCarHealth(math.huge) end)
+        ST._cargodConn=R.Stepped:Connect(function()
+            local veh=getLocalVehicle()
+            if veh then
+                pcall(function()
+                    for _,d in pairs(veh:GetDescendants()) do
+                        if d:IsA("BasePart") then pcall(function() d.Health=math.huge end) end
+                        local n=string.lower(d.Name)
+                        if string.find(n,"engine",1,true) or string.find(n,"fuel",1,true) then
+                            pcall(function() d.Health=math.huge end)
+                            pcall(function() d.MaxHealth=math.huge end)
+                        end
+                    end
+                end)
+            end
+        end)
         ntf("Axynth","Car Godmode ON",3)
     else
         if ST._cargodConn then pcall(function() ST._cargodConn:Disconnect() end) ST._cargodConn=nil end
@@ -320,7 +347,21 @@ end
 function ST.toggleInfFuel(state)
     ST.infFuel=state
     if state then
-        ST._fuelConn=R.Heartbeat:Connect(function() setCarFuel(100) end)
+        ST._fuelConn=R.Heartbeat:Connect(function()
+            local veh=getLocalVehicle()
+            if veh then
+                pcall(function()
+                    for _,d in pairs(veh:GetDescendants()) do
+                        local n=string.lower(d.Name)
+                        if string.find(n,"fuel",1,true) or string.find(n,"engine",1,true) then
+                            pcall(function() d.Fuel=100 end)
+                            pcall(function() d:SetAttribute("Fuel",100) end)
+                            pcall(function() d.MaxFuel=100 end)
+                        end
+                    end
+                end)
+            end
+        end)
         ntf("Axynth","Infinite Fuel ON",3)
     else
         if ST._fuelConn then pcall(function() ST._fuelConn:Disconnect() end) ST._fuelConn=nil end
@@ -330,11 +371,27 @@ end
 
 function ST.toggleNoBrake(state)
     ST.noBrake=state
-    setCarNoBrake(state)
+    local veh=getLocalVehicle()
+    if veh then
+        pcall(function()
+            for _,d in pairs(veh:GetDescendants()) do
+                local n=string.lower(d.Name)
+                if string.find(n,"brake",1,true) or string.find(n,"brakeforce",1,true) then
+                    if state then
+                        pcall(function() d.BrakeForce=0 end)
+                        pcall(function() d:SetAttribute("BrakeForce",0) end)
+                    else
+                        pcall(function() d:SetAttribute("AxBrakeBackup",d.BrakeForce) end)
+                        pcall(function() d.BrakeForce=d:GetAttribute("AxBrakeBackup") or 1000 end)
+                    end
+                end
+            end
+        end)
+    end
     ntf("Axynth",state and "No Brake ON" or "No Brake OFF",3)
 end
 
--- Remote Inspector
+-- Remote Inspector (capture real remote args)
 local function openRemoteInspector()
     local screen=Instance.new("ScreenGui")
     screen.Name="AxInspector"
@@ -450,13 +507,13 @@ local function openRemoteInspector()
         if rem then addLine("FOUND: "..path.." ("..rem.ClassName..")") else addLine("NOT FOUND: "..path) end
     end)
 
-    ntf("Axynth","Inspector opened. Fire remotes normally to capture args.",6)
+    ntf("Axynth","Inspector opened. Do the action in-game to capture args.",6)
 end
 
 -- Axynth Reborn Menu - PART 2
--- Paste after Part 1. UI helpers, GUI frame, tabs, all buttons/toggles.
+-- Paste after Part 1. UI helpers, GUI frame, tabs, Home/World/Player tabs.
 
--- Theme + state tables
+-- theme
 local TH = {p=Color3.fromRGB(15,15,15),s=Color3.fromRGB(22,22,22),b=Color3.fromRGB(30,30,30),bh=Color3.fromRGB(45,45,45),t=Color3.fromRGB(230,230,230),a=Color3.fromRGB(255,255,255),g=Color3.fromRGB(80,255,120),r=Color3.fromRGB(255,80,80)}
 local KB = {}
 local KBMode={}
@@ -465,7 +522,6 @@ local kbBtns={}
 local waitingForKey = nil
 local togUpdates={}
 
--- Tween helpers
 local function tw(o,p,d)
     local t=TW:Create(o,TweenInfo.new(d or 0.25,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),p)
     t:Play()
@@ -477,7 +533,6 @@ local function twFast(o,p,d)
     return t
 end
 
--- UI helpers
 local function mkCorner(p,r)
     local c=Instance.new("UICorner",p)
     c.CornerRadius=UDim.new(0,r or 8)
@@ -536,6 +591,7 @@ local function btn(p,t,fn)
     b.MouseButton1Click:Connect(fn)
     return b
 end
+
 local function tog(p,t,gf,fn,id)
     local b=Instance.new("TextButton")
     b.Size=UDim2.new(1,-12,0,34)
@@ -582,7 +638,8 @@ local function tog(p,t,gf,fn,id)
     b.MouseButton1Click:Connect(function()
         twFast(b,{BackgroundColor3=TH.a},0.08)
         wait(0.08)
-        local okE,eE=pcall(fn)
+        local newState = not gf()
+        local okE,eE=pcall(fn, newState)  -- pass state to fn
         if not okE then
             pcall(function() print("[Axynth][tog] "..tostring(t)..": "..tostring(eE)) end)
             pcall(function() ntf("Error",tostring(t)..": "..tostring(eE),7) end)
@@ -1024,9 +1081,9 @@ end,"dumprems")
 
 -- ============ PLAYER TAB ============
 local tPl=tF["plr"]
-table.insert(allToggles,tog(tPl,"Godmode",function() return ST.godmodeLoop end,function()
-    ST.godmodeLoop=not ST.godmodeLoop
-    if ST.godmodeLoop then
+table.insert(allToggles,tog(tPl,"Godmode",function() return ST.godmodeLoop end,function(state)
+    ST.godmodeLoop=state
+    if state then
         pcall(function()
             local ch=LP.Character
             if ch then
@@ -1042,8 +1099,8 @@ table.insert(allToggles,tog(tPl,"Godmode",function() return ST.godmodeLoop end,f
         ntf("Godmode","OFF")
     end
 end,"godloop"))
-table.insert(allToggles,tog(tPl,"Noclip",function() return ST.noclip end,function()
-    ST.noclip=not ST.noclip
+table.insert(allToggles,tog(tPl,"Noclip",function() return ST.noclip end,function(state)
+    ST.noclip=state
     pcall(function()
         local r=findRemote("NoclipEvent")
         if r then
@@ -1053,30 +1110,56 @@ table.insert(allToggles,tog(tPl,"Noclip",function() return ST.noclip end,functio
     end)
     ntf("Noclip",ST.noclip and "ON" or "OFF")
 end,"noclip"))
-table.insert(allToggles,tog(tPl,"Inf Jump",function() return ST.infJump end,function()
-    ST.infJump=not ST.infJump
+table.insert(allToggles,tog(tPl,"Inf Jump",function() return ST.infJump end,function(state)
+    ST.infJump=state
     ntf("InfJump",ST.infJump and "ON" or "OFF")
 end,"infjump"))
-table.insert(allToggles,tog(tPl,"Fly",function() return ST.fly end,function()
-    ST.fly=not ST.fly
+table.insert(allToggles,tog(tPl,"Fly",function() return ST.fly end,function(state)
+    ST.fly=state
     ntf("Fly",ST.fly and "ON" or "OFF")
 end,"fly"))
-table.insert(allToggles,tog(tPl,"ESP",function() return ST.esp end,function()
-    ST.esp=not ST.esp
+table.insert(allToggles,tog(tPl,"ESP",function() return ST.esp end,function(state)
+    ST.esp=state
     ntf("ESP",ST.esp and "ON" or "OFF")
 end,"esp"))
-table.insert(allToggles,tog(tPl,"Invisible",function() return ST.invisible end,function()
-    ST.invisible=not ST.invisible
+table.insert(allToggles,tog(tPl,"Invisible",function() return ST.invisible end,function(state)
+    ST.invisible=state
     ntf("Invisible",ST.invisible and "ON" or "OFF")
 end,"invisible"))
 
 -- Axynth Reborn Menu - PART 3 (final)
--- Paste after Part 2. Exploit tab, Settings tab, keybinds, init.
+-- Paste after Part 2. Exploit tab, Settings tab, keybinds, init bypass (auto-on-load).
+
+-- Keybind display helper
+local function getKeyDisplay(key)
+    if not key then return "NONE" end
+    local s=tostring(key)
+    s=s:gsub("Enum.KeyCode%.","")
+    s=s:gsub("Enum.UserInputType%.MouseButton2","RMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton1","LMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton3","MMB")
+    s=s:gsub("Enum.UserInputType%.","")
+    return s
+end
+local function refreshKBBtns()
+    for id,kb in pairs(kbBtns) do
+        if kb and kb.Parent then
+            kb.Text=getKeyDisplay(KB[id])
+            kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
+        end
+    end
+end
+
+ntf=function(t,x,d)
+    pcall(function()
+        S:SetCore("SendNotification",{Title=t,Text=x,Duration=d or 3})
+    end)
+end
 
 -- ============ EXPLOIT TAB ============
 local tEx=tF["exploit"]
-lbl(tEx,">> ANTI-BAN")
-btn(tEx,"Install Anticheat Bypass", function()
+lbl(tEx,">> ANTI-BAN (AUTO ON LOAD)")
+local bypassBtn=btn(tEx,"Reinstall Anticheat Bypass", function()
     pcall(function()
         local ok, mt = pcall(getrawmetatable, game)
         if ok then
@@ -1097,10 +1180,11 @@ btn(tEx,"Install Anticheat Bypass", function()
             end
             if XC then h = XC(h) end
             pcall(function() rawset(mt, "__namecall", h) end)
-            ntf("Axynth","Anticheat bypass installed",4)
+            ntf("Axynth","Anticheat bypass reinstalled",4)
         end
     end)
 end,"bypass")
+lbl(tEx,"Bypass runs instantly on load. Blocks detection remotes from firing.")
 sep(tEx)
 lbl(tEx,">> REMOTE TOOLS")
 btn(tEx,"Spy Test", function()
@@ -1113,6 +1197,7 @@ btn(tEx,"Spy Test", function()
     end)
     ntf("Spy","Probe: any "..b1.."->"..(ST._ncAny or 0).." | nc "..b2.."->"..(ST._ncAll or 0),8)
 end,"spytest")
+btn(tEx,"Open Remote Inspector", openRemoteInspector, "inspect")
 
 -- ============ SETTINGS TAB ============
 local tSe=tF["set"]
@@ -1165,27 +1250,7 @@ btn(tSe,"Load Config",function()
     end)
 end,"loadcfg")
 
--- Keybind display helper
-local function getKeyDisplay(key)
-    if not key then return "NONE" end
-    local s=tostring(key)
-    s=s:gsub("Enum.KeyCode%.","")
-    s=s:gsub("Enum.UserInputType%.MouseButton2","RMB")
-    s=s:gsub("Enum.UserInputType%.MouseButton1","LMB")
-    s=s:gsub("Enum.UserInputType%.MouseButton3","MMB")
-    s=s:gsub("Enum.UserInputType%.","")
-    return s
-end
-local function refreshKBBtns()
-    for id,kb in pairs(kbBtns) do
-        if kb and kb.Parent then
-            kb.Text=getKeyDisplay(KB[id])
-            kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
-        end
-    end
-end
-
--- Input handling
+-- Input handling (keybinds + RightShift menu toggle)
 U.InputBegan:Connect(function(inp,gpe)
     if gpe then return end
     if waitingForKey then
@@ -1264,7 +1329,7 @@ U.InputEnded:Connect(function(inp)
     end
 end)
 
--- Init anticheat bypass on load
+-- ============ INIT: Anticheat bypass runs INSTANTLY on load (no keybind) ============
 task.spawn(function()
     pcall(function()
         local ok, mt = pcall(getrawmetatable, game)
@@ -1286,7 +1351,7 @@ task.spawn(function()
             end
             if XC then h = XC(h) end
             pcall(function() rawset(mt, "__namecall", h) end)
-            ntf("Axynth","Anticheat bypass installed",4)
+            ntf("Axynth","Anticheat bypass active",4)
         end
     end)
 end)
