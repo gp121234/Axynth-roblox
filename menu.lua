@@ -1066,102 +1066,9 @@ table.insert(allToggles,tog(tPl,"Invisible",function() return ST.invisible end,f
     ST.invisible=not ST.invisible
     ntf("Invisible",ST.invisible and "ON" or "OFF")
 end,"invisible"))
--- Axynth Reborn Menu - PART 3
--- Exploit tab, Settings tab, keybinds, init
+-- Axynth Reborn Menu - PART 3 (fixed)
+-- Keybinds, menu toggle, init bypass
 
--- EXPLOIT TAB
-local tEx=tF["exploit"]
-lbl(tEx,">> ANTI-BAN")
-btn(tEx,"Install Anticheat Bypass", function()
-    pcall(function()
-        local ok, mt = pcall(getrawmetatable, game)
-        if ok then
-            pcall(XS, mt, false)
-            local oldNC = rawget(mt, "__namecall")
-            local h = function(self, ...)
-                local method = (type(XN)=="function") and XN() or ""
-                local args = {...}
-                if method == "FireServer" or method == "InvokeServer" then
-                    if type(self) == "Instance" and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")) then
-                        local name = self.Name
-                        if isBlocked(name) and not isWhitelisted(name) then
-                            return nil
-                        end
-                    end
-                end
-                return oldNC(self, unpack(args))
-            end
-            if XC then h = XC(h) end
-            pcall(function() rawset(mt, "__namecall", h) end)
-            ntf("Axynth","Anticheat bypass installed",4)
-        end
-    end)
-end,"bypass")
-sep(tEx)
-lbl(tEx,">> REMOTE TOOLS")
-btn(tEx,"Spy Test", function()
-    local b1=ST._ncAny or 0
-    local b2=ST._ncAll or 0
-    pcall(function()
-        local r=Instance.new("RemoteEvent")
-        r.Name="AxProbe"
-        r:FireServer("axprobe",math.floor(tick()))
-    end)
-    ntf("Spy","Probe: any "..b1.."->"..(ST._ncAny or 0).." | nc "..b2.."->"..(ST._ncAll or 0),8)
-end,"spytest")
-
--- SETTINGS TAB
-local tSe=tF["set"]
-lbl(tSe,">> THEME")
-btn(tSe,"Dark Purple",function()
-    TH.p=Color3.fromRGB(18,18,32)
-    TH.s=Color3.fromRGB(24,24,44)
-    TH.b=Color3.fromRGB(35,35,60)
-    TH.bh=Color3.fromRGB(55,55,85)
-    TH.a=Color3.fromRGB(120,120,255)
-    MF.BackgroundColor3=TH.p
-end,"thpurple")
-btn(tSe,"Dark Red",function()
-    TH.p=Color3.fromRGB(28,12,12)
-    TH.s=Color3.fromRGB(38,16,16)
-    TH.b=Color3.fromRGB(55,25,25)
-    TH.bh=Color3.fromRGB(75,35,35)
-    TH.a=Color3.fromRGB(255,80,80)
-    MF.BackgroundColor3=TH.p
-end,"thred")
-sep(tSe)
-lbl(tSe,">> CONFIG")
-btn(tSe,"Save Config",function()
-    pcall(function()
-        local cfg={kb={},kbm={}}
-        for id,key in pairs(KB) do cfg.kb[id]=tostring(key) end
-        for id,m in pairs(KBMode) do cfg.kbm[id]=m end
-        writefile("AxynthConfig.json",game:GetService("HttpService"):JSONEncode(cfg))
-        ntf("Config","Saved to AxynthConfig.json!")
-    end)
-end,"savecfg")
-btn(tSe,"Load Config",function()
-    pcall(function()
-        if readfile then
-            local raw=readfile("AxynthConfig.json")
-            if raw then
-                local cfg=game:GetService("HttpService"):JSONDecode(raw)
-                if cfg.kb then
-                    for id,str in pairs(cfg.kb) do
-                        local kcn=str:match("Enum%.KeyCode%.(.+)")
-                        if kcn and Enum.KeyCode[kcn] then KB[id]=Enum.KeyCode[kcn] end
-                    end
-                end
-                if cfg.kbm then
-                    for id,m in pairs(cfg.kbm) do KBMode[id]=m end
-                end
-                ntf("Config","Loaded!")
-            end
-        end
-    end)
-end,"loadcfg")
-
--- Keybind display helper
 local function getKeyDisplay(key)
     if not key then return "NONE" end
     local s=tostring(key)
@@ -1179,6 +1086,12 @@ local function refreshKBBtns()
             kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
         end
     end
+end
+
+ntf=function(t,x,d)
+    pcall(function()
+        S:SetCore("SendNotification",{Title=t,Text=x,Duration=d or 3})
+    end)
 end
 
 -- Input handling
@@ -1205,84 +1118,44 @@ U.InputBegan:Connect(function(inp,gpe)
             if KBMode[id]=="hold" then
                 if not KBActive[id] then
                     KBActive[id]=true
-                    if id=="fly" then ST.fly=true ST.godmodeLoop=true syncServerGod()
-                    elseif id=="noclip" then ST.noclip=true
-                    elseif id=="freecam" then setFreeCam(true)
-                    elseif id=="esp" then ST.esp=true
-                    elseif id=="night" then setNight(true)
-                    elseif id=="bright" then ST.bright=true if not ST.savedLighting then ST.savedLighting={Brightness=L.Brightness,GlobalShadows=L.GlobalShadows,FogEnd=L.FogEnd,Ambient=L.Ambient,OutdoorAmbient=L.OutdoorAmbient,ClockTime=L.ClockTime} end
-                    elseif id=="nofog" then setNoFog(true)
-                    elseif id=="aimbot" then ST.aimKeyHeld=true
-                    elseif id=="aimhold" then ST.aimKeyHeld=true
-                    elseif id=="showfov" then ST.showFOV=true
-                    elseif id=="aimwc" then ST.aimWallCheck=true
-                    elseif id=="infjump" then ST.infJump=true ST.godmodeLoop=true syncServerGod()
-                    elseif id=="godloop" then ST.godmodeLoop=true applyGodLocal() bindGodHC() syncServerGod()
-                    elseif id=="spheres" then ST.spheresOn=true
-                    elseif id=="tracer" then ST.shotTracer=true
-                    elseif id=="autosteal" then ST.autoSteal=true
-                    elseif id=="speedhard" then ST.speedHard=true ST.speedPreset=math.max(ST.speedPreset,50)
-                    elseif id=="infstam" then ST.infStamina=true
-                    elseif id=="magbul" then ST.magicBullet=true
-                    elseif id=="weapdmg" then ST.weaponDmgOn=true
-                    elseif id=="spinner" then ST.spinner=true
-                    elseif id=="autoclick" then ST.autoClicker=true
-                    elseif id=="macetp" then ST.maceTP=true
-                    elseif id=="vehspeed" then ST.vehicleSpeedOn=true
-                    elseif id=="arraylist" then ST.arrayList=true
-                    elseif id=="invisible" then ST.invisible=true applyInvisible() fireInvisRemotes(true)
-                    elseif id=="clicktp" then ST.clickTP=true
+                    if id=="fly" then
+                        ST.fly=true
+                    elseif id=="noclip" then
+                        ST.noclip=true
+                    elseif id=="esp" then
+                        ST.esp=true
+                    elseif id=="infjump" then
+                        ST.infJump=true
+                    elseif id=="godloop" then
+                        ST.godmodeLoop=true
+                    elseif id=="invisible" then
+                        ST.invisible=true
+                    elseif id=="clicktp" then
+                        ST.clickTP=true
                     end
                     for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
                 end
             else
-                if id=="fly" then ST.fly=not ST.fly if ST.fly then ST.godmodeLoop=true syncServerGod() end if not ST.fly and LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.PlatformStand=false end end
-                elseif id=="noclip" then ST.noclip=not ST.noclip
-                elseif id=="freecam" then setFreeCam(not ST.freeCam)
-                elseif id=="clicktp" then ST.clickTP=not ST.clickTP if ST.clickTP then if not ST.cursorTPPreview then local p=Instance.new("Part") p.Name="AxCTPPreview" p.Size=Vector3.new(3,0.2,3) p.Anchored=true p.CanCollide=false p.Material=Enum.Material.Neon p.Color=Color3.fromRGB(255,0,0) p.Transparency=0.5 p.Parent=W ST.cursorTPPreview=p end else if ST.cursorTPPreview then ST.cursorTPPreview:Destroy() ST.cursorTPPreview=nil end end
-                elseif id=="esp" then ST.esp=not ST.esp if ST.esp then for _,pp in pairs(P:GetPlayers()) do if pp~=LP and pp.Character and not pp.Character:FindFirstChild("AxESP") then local hl=Instance.new("Highlight") hl.Name="AxESP" hl.FillColor=CFG.ESPColor hl.FillTransparency=CFG.ESPFillAlpha hl.OutlineColor=Color3.new(1,1,1) hl.OutlineTransparency=0 hl.Parent=pp.Character ST.espList[pp.UserId]=hl end end else for uid,hl in pairs(ST.espList) do if hl and hl.Parent then hl:Destroy() end ST.espList[uid]=nil end end
-                elseif id=="night" then setNight(not ST.night)
-                elseif id=="bright" then ST.bright=not ST.bright if ST.bright and not ST.savedLighting then ST.savedLighting={Brightness=L.Brightness,GlobalShadows=L.GlobalShadows,FogEnd=L.FogEnd,Ambient=L.Ambient,OutdoorAmbient=L.OutdoorAmbient,ClockTime=L.ClockTime} elseif not ST.bright and ST.savedLighting then pcall(function() L.Brightness=ST.savedLighting.Brightness L.GlobalShadows=ST.savedLighting.GlobalShadows L.FogEnd=ST.savedLighting.FogEnd L.Ambient=ST.savedLighting.Ambient L.OutdoorAmbient=ST.savedLighting.OutdoorAmbient L.ClockTime=ST.savedLighting.ClockTime end) ST.savedLighting=nil end
-                elseif id=="nofog" then setNoFog(not ST.nofog)
-                elseif id=="aimbot" then if ST.aimHoldKey then ST.aimKeyHeld=true else ST.aimEnabled=not ST.aimEnabled if ST.aimEnabled then ntf("Aimbot","ON") else ntf("Aimbot","OFF") end end
-                elseif id=="aimhold" then if KBMode.aimhold=="toggle" then ST.aimKeyHeld=not ST.aimKeyHeld else ST.aimKeyHeld=true end
-                elseif id=="showfov" then ST.showFOV=not ST.showFOV
-                elseif id=="aimwc" then ST.aimWallCheck=not ST.aimWallCheck
-                elseif id=="infjump" then ST.infJump=not ST.infJump if ST.infJump then ST.godmodeLoop=true syncServerGod() ntf("InfJump","ON - Space + Godmode forced") end
-                elseif id=="godloop" then ST.godmodeLoop=not ST.godmodeLoop if ST.godmodeLoop then applyGodLocal() bindGodHC() else if ST._godHC then pcall(function() ST._godHC:Disconnect() end) ST._godHC=nil end clearGodLocal() end syncServerGod()
-                elseif id=="spheres" then ST.spheresOn=not ST.spheresOn if ST.spheresOn then ntf("Spheres","ON") else ntf("Spheres","OFF") end
-                elseif id=="tracer" then ST.shotTracer=not ST.shotTracer if ST.shotTracer then ntf("Tracer","ON") else ntf("Tracer","OFF") end
-                elseif id=="autosteal" then ST.autoSteal=not ST.autoSteal if ST.autoSteal then ntf("Steal","Loop ON") else ntf("Steal","Loop OFF") end
-                elseif id=="speedhard" then ST.speedHard=not ST.speedHard ST.speedPreset=ST.speedHard and math.max(ST.speedPreset,50) or 0 pcall(function() if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.WalkSpeed=ST.speedHard and 50 or 16 end end end)
-                elseif id=="infstam" then ST.infStamina=not ST.infStamina
-                elseif id=="magbul" then ST.magicBullet=not ST.magicBullet
-                elseif id=="weapdmg" then ST.weaponDmgOn=not ST.weaponDmgOn if ST.weaponDmgOn then ntf("WeaponDmg","ON") else ntf("WeaponDmg","OFF") end
-                elseif id=="spinner" then ST.spinner=not ST.spinner if not ST.spinner and LP.Character then for _,v in pairs(LP.Character:GetDescendants()) do if v:IsA("BodyAngularVelocity") and v.Name:find("AxSpin") then v:Destroy() end end end
-                elseif id=="autoclick" then ST.autoClicker=not ST.autoClicker
-                elseif id=="macetp" then ST.maceTP=not ST.maceTP
-                elseif id=="vehspeed" then ST.vehicleSpeedOn=not ST.vehicleSpeedOn if not ST.vehicleSpeedOn then pcall(function() if ST._vehOrig and LP.Character then local hum=LP.Character:FindFirstChildOfClass("Humanoid") if hum and hum.Seated and hum.SeatPart and ST._vehOrig[hum.SeatPart] then hum.SeatPart.MaxSpeed=ST._vehOrig[hum.SeatPart] end end end) end
-                elseif id=="arraylist" then ST.arrayList=not ST.arrayList
-                elseif id=="invisible" then ST.invisible=not ST.invisible if ST.invisible then applyInvisible() fireInvisRemotes(true) else fireInvisRemotes(false) end
+                if id=="fly" then
+                    ST.fly=not ST.fly
+                elseif id=="noclip" then
+                    ST.noclip=not ST.noclip
+                elseif id=="esp" then
+                    ST.esp=not ST.esp
+                elseif id=="infjump" then
+                    ST.infJump=not ST.infJump
+                elseif id=="godloop" then
+                    ST.godmodeLoop=not ST.godmodeLoop
+                elseif id=="invisible" then
+                    ST.invisible=not ST.invisible
+                elseif id=="clicktp" then
+                    ST.clickTP=not ST.clickTP
                 end
+                for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
             end
-            for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
         end
     end
     if inp.KeyCode==Enum.KeyCode.RightShift then
-        pcall(function()
-            for _,root in pairs({MF,ST.spySG}) do
-                if root then
-                    for _,g in pairs(root:GetDescendants()) do
-                        if g:IsA("TextBox") then pcall(function() g:ReleaseFocus() end) end
-                        pcall(function() if g:IsA("GuiButton") and g.Selected then g.Selected=false end end)
-                    end
-                end
-            end
-            pcall(function() U.SelectedObject=nil end)
-            pcall(function() local GS=game:GetService("GuiService") if GS.SelectedObject then GS.SelectedObject=nil end end)
-        end)
-        waitingForKey=nil
-        pcall(function() refreshKBBtns() end)
         ST.menuOpen=not ST.menuOpen
         if ST.menuOpen then
             MF.Visible=true
@@ -1293,65 +1166,38 @@ U.InputBegan:Connect(function(inp,gpe)
             tw(MF,{Position=UDim2.new(0.5,-260,0.5,-280),BackgroundTransparency=1,Size=UDim2.new(0,520,0,420)},0.25)
             wait(0.25)
             MF.Visible=false
-            MF.Position=UDim2.new(0.5,-260,0.5,-240)
-            MF.Size=UDim2.new(0,520,0,480)
-            MF.BackgroundTransparency=0.02
-            if pDropdown then pcall(function() pDropdown:Destroy() end) pDropdown=nil pDropOpen=false end
-            if aimDropList then pcall(function() aimDropList:Destroy() end) aimDropList=nil aimDropOpen=false end
         end
     end
 end)
+
 U.InputEnded:Connect(function(inp)
-    if KB.aimhold and (inp.KeyCode==KB.aimhold or inp.UserInputType==KB.aimhold) then
-        if KBMode.aimhold~="toggle" then ST.aimKeyHeld=false end
-    end
-    if ST.aimHoldKey and KB.aimbot and (inp.KeyCode==KB.aimbot or inp.UserInputType==KB.aimbot) then
-        if KBMode.aimbot~="toggle" then ST.aimKeyHeld=false end
-    end
-    if ST.aimHoldKey and KB.aimhold and (inp.KeyCode==KB.aimhold or inp.UserInputType==KB.aimhold) then
-        if KBMode.aimhold~="toggle" then ST.aimKeyHeld=false end
-    end
     for id,act in pairs(KBActive) do
         if act then
             local key=KB[id]
             if key and (inp.KeyCode==key or inp.UserInputType==key) then
                 KBActive[id]=nil
-                if id=="fly" then ST.fly=false if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.PlatformStand=false end end
-                elseif id=="noclip" then ST.noclip=false
-                elseif id=="freecam" then setFreeCam(false)
-                elseif id=="esp" then ST.esp=false
-                elseif id=="night" then setNight(false)
-                elseif id=="bright" then ST.bright=false if ST.savedLighting then pcall(function() L.Brightness=ST.savedLighting.Brightness L.GlobalShadows=ST.savedLighting.GlobalShadows L.FogEnd=ST.savedLighting.FogEnd L.Ambient=ST.savedLighting.Ambient L.OutdoorAmbient=ST.savedLighting.OutdoorAmbient L.ClockTime=ST.savedLighting.ClockTime end) ST.savedLighting=nil end
-                elseif id=="nofog" then setNoFog(false)
-                elseif id=="aimbot" then ST.aimKeyHeld=false
-                elseif id=="aimhold" then ST.aimKeyHeld=false
-                elseif id=="showfov" then ST.showFOV=false if ST.aimFOVGui then ST.aimFOVGui:Destroy() ST.aimFOVGui=nil end
-                elseif id=="aimwc" then ST.aimWallCheck=false
-                elseif id=="infjump" then ST.infJump=false
-                elseif id=="godloop" then ST.godmodeLoop=false if ST._godHC then pcall(function() ST._godHC:Disconnect() end) ST._godHC=nil end clearGodLocal() syncServerGod()
-                elseif id=="spheres" then ST.spheresOn=false
-                elseif id=="tracer" then ST.shotTracer=false
-                elseif id=="autosteal" then ST.autoSteal=false
-                elseif id=="speedhard" then ST.speedHard=false ST.speedPreset=0 pcall(function() if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.WalkSpeed=16 end end end)
-                elseif id=="infstam" then ST.infStamina=false
-                elseif id=="magbul" then ST.magicBullet=false
-                elseif id=="weapdmg" then ST.weaponDmgOn=false
-                elseif id=="spinner" then ST.spinner=false if LP.Character then for _,v in pairs(LP.Character:GetDescendants()) do if v:IsA("BodyAngularVelocity") and v.Name:find("AxSpin") then v:Destroy() end end end
-                elseif id=="autoclick" then ST.autoClicker=false
-                elseif id=="macetp" then ST.maceTP=false
-                elseif id=="vehspeed" then ST.vehicleSpeedOn=false pcall(function() if ST._vehOrig and LP.Character then local hum=LP.Character:FindFirstChildOfClass("Humanoid") if hum and hum.Seated and hum.SeatPart and ST._vehOrig[hum.SeatPart] then hum.SeatPart.MaxSpeed=ST._vehOrig[hum.SeatPart] end end end) end
-                elseif id=="arraylist" then ST.arrayList=false
-                elseif id=="invisible" then ST.invisible=false fireInvisRemotes(false)
-                elseif id=="clicktp" then ST.clickTP=false if ST.cursorTPPreview then ST.cursorTPPreview:Destroy() ST.cursorTPPreview=nil end
+                if id=="fly" then
+                    ST.fly=false
+                elseif id=="noclip" then
+                    ST.noclip=false
+                elseif id=="esp" then
+                    ST.esp=false
+                elseif id=="infjump" then
+                    ST.infJump=false
+                elseif id=="godloop" then
+                    ST.godmodeLoop=false
+                elseif id=="invisible" then
+                    ST.invisible=false
+                elseif id=="clicktp" then
+                    ST.clickTP=false
                 end
                 for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
             end
         end
     end
-    if ST.aimHoldKey and KB.aimbot and (inp.KeyCode==KB.aimbot or inp.UserInputType==KB.aimbot) and KBMode.aimbot~="toggle" then ST.aimKeyHeld=false end
 end)
 
--- Init
+-- Init anticheat bypass
 task.spawn(function()
     pcall(function()
         local ok, mt = pcall(getrawmetatable, game)
