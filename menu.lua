@@ -1,115 +1,184 @@
--- Axynth Reborn Menu
-local _t0 = tick()
-local P = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local RS = game:GetService("RunService")
-local SG = game:GetService("StarterGui")
-local RSto = game:GetService("ReplicatedStorage")
-local CG = game:GetService("CoreGui")
-local W = game:GetService("Workspace")
-local LP = P.LocalPlayer
+print("[Axynth] Loading... build=fx94")
+local _t0=tick()
+local ok, err = pcall(function()
+P = game:GetService("Players")
+U = game:GetService("UserInputService")
+R = game:GetService("RunService")
+L = game:GetService("Lighting")
+S = game:GetService("StarterGui")
+RS = game:GetService("ReplicatedStorage")
+CG = game:GetService("CoreGui")
+TW = game:GetService("TweenService")
+W = game:GetService("Workspace")
+Debris = game:GetService("Debris")
+LP = P.LocalPlayer
+MS = LP:GetMouse()
+CAM = W.CurrentCamera
+print("[Axynth] Services OK")
+end)
 
-print("[Axynth][Reborn] Services OK")
+local ST={}
+local HOOK_OK,HOOK_ERR,HOOK_PATH,HOOK_APIS
 
-local function xn(name)
-    local v = _G[name]
-    if v ~= nil then return v end
-    if type(getgenv) == "function" then
-        local ok, g = pcall(getgenv)
-        if ok and type(g) == "table" and g[name] ~= nil then return g[name] end
+-- Xeno API resolver
+local function xnapi(n)
+    local v=_G[n]
+    if v~=nil then return v end
+    if type(getgenv)=="function" then
+        local okg,g=pcall(getgenv)
+        if okg and type(g)=="table" and g[n]~=nil then return g[n] end
     end
-    if type(getfenv) == "function" then
-        local ok, e0 = pcall(getfenv, 0)
-        if ok and type(e0) == "table" and e0[name] ~= nil then return e0[name] end
+    if type(getfenv)=="function" then
+        local oke,e0=pcall(getfenv,0)
+        if oke and type(e0)=="table" and e0[n]~=nil then return e0[n] end
     end
-    if type(Xeno) == "table" and Xeno[name] ~= nil then return Xeno[name] end
     return nil
 end
+local XM=xnapi("hookmetamethod") or xnapi("hook_metamethod")
+local XC=xnapi("newcclosure") or xnapi("new_cclosure")
+local XG=xnapi("getrawmetatable") or xnapi("get_raw_metatable")
+local XS=xnapi("setreadonly") or xnapi("set_readonly")
+local XN=xnapi("getnamecallmethod") or xnapi("get_namecall_method")
+local XCHK=xnapi("checkcaller")
+local XHF=xnapi("hookfunction") or xnapi("hook_function")
 
-local X = {}
-X.hookmetamethod = xn("hookmetamethod") or xn("hook_metamethod")
-X.newcclosure = xn("newcclosure") or xn("new_cclosure")
-X.getrawmetatable = xn("getrawmetatable") or xn("get_raw_metatable")
-X.setreadonly = xn("setreadonly") or xn("set_readonly")
-X.getnamecallmethod = xn("getnamecallmethod") or xn("get_namecall_method")
-X.checkcaller = xn("checkcaller")
-X.hookfunction = xn("hookfunction") or xn("hook_function")
-X.protectgui = xn("protectgui") or xn("gethui")
-
-local function notify(title, text, dur)
-    dur = dur or 5
-    pcall(function() SG:SetCore("SendNotification", {Title = title, Text = text, Duration = dur}) end)
-    if type(Xeno) == "table" and type(Xeno.Notify) == "function" then
-        pcall(function() Xeno.Notify(title, text, dur) end)
-    end
+local function ntf(t,x,d)
+    pcall(function()
+        S:SetCore("SendNotification",{Title=t,Text=x,Duration=d or 3})
+    end)
 end
 
-local ST = {
-    carGod = false, infFuel = false, noBrake = false, god = false,
-    noclip = false, speed = false, esp = false, infJump = false,
-    selectedCar = "GT3-R", selectedMoneyMethod = "ATM",
-    carList = {"GT3-R","F500","Countach 5000 QV","Civic Coupe","Qashqai","S2000","Ranger Raptor","X5","McLaren","G63","Rover Velar","Urus","Express 3500","R8","Huracan Performante","Nova","GTR","Sonata","Golf IV TDI","Roadster 2.0","C63","Roma","I8","Q8","Skyline","Boxster GTS","Mustang GT Drift","M3","Supra","Corvette","Wrangler Rubicon","Chiron","Lancer Evolution 6","488 Pista","Skoda Octavia","Tethorakismeno","Bm535","Lancer Evo X","Navara 1","Navara 2","Police Qashqai","Fortwo","EkavWrangler","Sprinter"},
-    blockedLog = {}
-}
-
-local blockedKeywords = {"anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace","monitor","watch","scan","validate","verify","check","suspicious","abnormal","illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip","fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock","remotecheck","adminremote","admin"}
-local whitelistRemotes = {
-    ["HDAdminHDClient.Signals.RequestCommand"]=true,["HDAdminHDClient.Signals.ExecuteClientCommand"]=true,["Teams.ChangeJob"]=true,
-    ["efood.efoodJob"]=true,["efood.acceptOrder"]=true,["efood.collectedOrder"]=true,["efood.deliveredOrder"]=true,
-    ["Bank.TablesEvents.Prompt"]=true,["Bank.TablesEvents.Leave"]=true,["Bank.TablesEvents.Grab"]=true,
-    ["NoclipEvent"]=true,["ToggleSirenEvent"]=true,["Crosshairs.ApplyCrosshair"]=true,["Cars.CarDealer"]=true,
-    ["Inventory.Inventory"]=true,["Chat"]=true,["CreateMafia.RemoteEvent"]=true,["ThiefSystem.RemoteEvent"]=true,
-    ["Armory.RemoteEvent"]=true,["Hospital.EKAB"]=true,["SupermarketEvent.Triggered"]=true,["ClaimEvent"]=true,
-    ["ATM"]=true,["WeatherEvent"]=true,["LoggerEvent"]=true,["Receipt.Receipt"]=true,["JobCenter.JobCenter"]=true,
-    ["Garage.Garage"]=true,["Society.MainEvent"]=true
+local blockedKeywords={"anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace","monitor","watch","scan","validate","verify","check","suspicious","abnormal","illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip","fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock","remotecheck","adminremote","admin","anticheat.anticheat"}
+local whitelistRemotes={
+    ["HDAdminHDClient.Signals.RequestCommand"]=true,
+    ["HDAdminHDClient.Signals.ExecuteClientCommand"]=true,
+    ["HDAdminHDClient.Signals.FireSignal"]=true,
+    ["HDAdminHDClient.Signals.OnSignal"]=true,
+    ["Teams.ChangeJob"]=true,
+    ["efood.efoodJob"]=true,
+    ["efood.acceptOrder"]=true,
+    ["efood.collectedOrder"]=true,
+    ["efood.deliveredOrder"]=true,
+    ["Bank.TablesEvents.Prompt"]=true,
+    ["Bank.TablesEvents.Leave"]=true,
+    ["Bank.TablesEvents.Grab"]=true,
+    ["Bank.Lockpick.Vault"]=true,
+    ["Bank.Lockpick.Lock"]=true,
+    ["Bank.Lockpick.Lock2"]=true,
+    ["Bank.Lockpick.Vault2"]=true,
+    ["NoclipEvent"]=true,
+    ["ToggleSirenEvent"]=true,
+    ["Crosshairs.ApplyCrosshair"]=true,
+    ["Cars.CarDealer"]=true,
+    ["Inventory.Inventory"]=true,
+    ["Chat"]=true,
+    ["CreateMafia.RemoteEvent"]=true,
+    ["ThiefSystem.RemoteEvent"]=true,
+    ["Armory.RemoteEvent"]=true,
+    ["Hospital.EKAB"]=true,
+    ["SupermarketEvent.AcceptJob"]=true,
+    ["SupermarketEvent.FinishJob"]=true,
+    ["SupermarketEvent.BuyItem"]=true,
+    ["SupermarketEvent.Triggered"]=true,
+    ["WeaponsSystem.Network.WeaponFired"]=true,
+    ["WeaponsSystem.Network.WeaponHit"]=true,
+    ["WeaponsSystem.Network.Hit"]=true,
+    ["WeaponsSystem.Network.WeaponHitConfirm"]=true,
+    ["WeaponsSystem.Network.Damage"]=true,
+    ["WeaponsSystem.Network.Hurt"]=true,
+    ["WeaponsSystem.Network.WeaponReloadRequest"]=true,
+    ["WeaponsSystem.Network.WeaponActivated"]=true,
+    ["ClaimEvent"]=true,
+    ["ATM"]=true,
+    ["WeatherEvent"]=true,
+    ["LoggerEvent"]=true,
+    ["Receipt.Receipt"]=true,
+    ["JobCenter.JobCenter"]=true,
+    ["Garage.Garage"]=true,
+    ["Society.MainEvent"]=true,
+    ["ReplicatedStorage.RemoteEvents.Progress"]=true,
+    ["ReplicatedStorage.RemoteEvents.Respawn"]=true,
+    ["ReplicatedStorage.RemoteEvents.FlipCar"]=true,
+    ["ReplicatedStorage.RemoteEvents.ExitVehicle"]=true,
+    ["ReplicatedStorage.RemoteEvents.DoorToggle"]=true,
 }
 
 local function isBlocked(name)
     if whitelistRemotes[name] then return false end
-    local lower = string.lower(name)
-    for _, kw in ipairs(blockedKeywords) do
-        if string.find(lower, kw, 1, true) then return true end
+    local lower=name:lower()
+    for _,kw in pairs(blockedKeywords) do
+        if lower:find(kw) then return true end
     end
     return false
 end
-
-local function fireRemoteSafely(remote, args)
-    if not remote then return false end
-    local name = remote.Name
-    if isBlocked(name) and not whitelistRemotes[name] then
-        table.insert(ST.blockedLog, {time = tick(), remote = name})
-        if #ST.blockedLog > 50 then table.remove(ST.blockedLog, 1) end
-        return false
-    end
-    local ok, err = pcall(function()
-        if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
-            remote:FireServer(unpack(args))
-        elseif remote:IsA("RemoteFunction") then
-            return remote:InvokeServer(unpack(args))
-        end
-    end)
-    if not ok then
-        table.insert(ST.blockedLog, {time = tick(), remote = name, err = tostring(err)})
-        if #ST.blockedLog > 50 then table.remove(ST.blockedLog, 1) end
-        return false
-    end
-    return true
+local function isWhitelisted(name)
+    return whitelistRemotes[name]==true
 end
 
-local function findRemote(pathHint)
-    local parts = {}
-    for part in string.gmatch(pathHint, "[^%.]+") do table.insert(parts, part) end
-    local cur = RSto
-    for _, part in ipairs(parts) do
-        if not cur then return nil end
-        cur = cur:FindFirstChild(part, true)
+local function grFire(r, args, rateKey)
+    if not r then return false end
+    local rk = rateKey or "gr"
+    local st = ST["_rt"..rk]
+    if type(st)~="table" then st={t=0,c=0} ST["_rt"..rk]=st end
+    local now=tick()
+    if now-st.t>=0.05 then st.t=now st.c=0 end
+    ST._lastFire=now
+    if st.c>=10 then return false end
+    st.c=st.c+1
+    local ok2=false
+    if r:IsA("RemoteFunction") then
+        ST._forceFire=true
+        ok2=pcall(function() r:InvokeServer(unpack(args)) end)
+        ST._forceFire=false
+    else
+        ST._forceFire=true
+        ok2=pcall(function() r:FireServer(unpack(args)) end)
+        ST._forceFire=false
     end
-    return cur
+    return ok2 and true or false
 end
+
+findRemote = function(name)
+    local cur=RS
+    local okPath=true
+    for part in string.gmatch(name,"[^%.]+") do
+        if cur then cur=cur:FindFirstChild(part) end
+        if not cur then okPath=false break end
+    end
+    if okPath and cur then return cur end
+    local last=name:match("[^%.]+$")
+    if last then
+        local found=RS:FindFirstChild(last,true)
+        if found then return found end
+    end
+    return nil
+end
+
+-- VEHICLE FUNCTIONS
+local carList = {
+    "GT3-R","F500","Countach 5000 QV","Civic Coupe","Qashqai","S2000","Ranger Raptor","X5",
+    "McLaren","G63","Rover Velar","Urus","Express 3500","R8","Huracan Performante","Nova",
+    "GTR","Sonata","Golf IV TDI","Roadster 2.0","C63","Roma","I8","Q8","Skyline","Boxster GTS",
+    "Mustang GT Drift","M3","Supra","Corvette","Wrangler Rubicon","Chiron","Lancer Evolution 6",
+    "488 Pista","Skoda Octavia","Tethorakismeno","Bm535","Lancer Evo X","Navara 1","Navara 2",
+    "Police Qashqai","Fortwo","EkavWrangler","Sprinter","BMW 1200RT"
+}
+ST.selectedCar = carList[1]
+ST.selectedMoneyMethod = "ATM"
+ST.carGod = false
+ST.infFuel = false
+ST.noBrake = false
+ST._fuelConn = nil
+ST._cargodConn = nil
 
 local function getLocalVehicle()
     local char = LP.Character
     if not char then return nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Seated and hum.SeatPart then
+        local model = hum.SeatPart:FindFirstAncestorOfClass("Model")
+        if model then return model end
+    end
     for _, v in pairs(W:GetDescendants()) do
         if (v:IsA("VehicleSeat") or v:IsA("Seat")) and v.Occupant and v.Occupant.Parent == char then
             return v.Parent
@@ -118,73 +187,75 @@ local function getLocalVehicle()
     return nil
 end
 
-local function setCarProperty(vehicle, prop, val)
-    if not vehicle then return end
+local function setCarFuel(val)
+    local veh = getLocalVehicle()
+    if not veh then return end
     pcall(function()
-        for _, d in pairs(vehicle:GetDescendants()) do
-            if d:IsA("BasePart") then
-                if prop == "Anchored" then d.Anchored = val end
-                if prop == "CanCollide" then d.CanCollide = val end
-            end
-            if (d:IsA("VehicleSeat") or d:IsA("Seat")) and prop == "MaxSpeed" then d.MaxSpeed = val end
+        for _, d in pairs(veh:GetDescendants()) do
             local n = string.lower(d.Name)
-            if (string.find(n, "fuel", 1, true) or string.find(n, "engine", 1, true)) then
-                if prop == "Fuel" then
-                    pcall(function() d.Fuel = val end)
-                    pcall(function() d:SetAttribute("Fuel", val) end)
-                end
-                if prop == "Health" then pcall(function() d.Health = val end) end
+            if string.find(n, "fuel", 1, true) or string.find(n, "engine", 1, true) then
+                pcall(function() d.Fuel = val end)
+                pcall(function() d:SetAttribute("Fuel", val) end)
+                pcall(function() d.MaxFuel = val end)
             end
         end
     end)
 end
 
-function ST.toggleCarGod(state)
-    ST.carGod = state
-    if state then
-        RS.Stepped:Connect(function()
-            if not ST.carGod then return end
-            local veh = getLocalVehicle()
-            if veh then setCarProperty(veh, "Health", math.huge) end
-        end)
-        notify("Axynth", "Car Godmode ON", 3)
-    else
-        notify("Axynth", "Car Godmode OFF", 3)
-    end
+local function setCarHealth(val)
+    local veh = getLocalVehicle()
+    if not veh then return end
+    pcall(function()
+        for _, d in pairs(veh:GetDescendants()) do
+            if d:IsA("BasePart") then
+                pcall(function() d.Health = val end)
+            end
+            local n = string.lower(d.Name)
+            if string.find(n, "engine", 1, true) or string.find(n, "fuel", 1, true) then
+                pcall(function() d.Health = val end)
+                pcall(function() d.MaxHealth = val end)
+            end
+        end
+    end)
 end
 
-function ST.toggleInfFuel(state)
-    ST.infFuel = state
-    if state then
-        RS.Heartbeat:Connect(function()
-            if not ST.infFuel then return end
-            local veh = getLocalVehicle()
-            if veh then setCarProperty(veh, "Fuel", 100) end
-        end)
-        notify("Axynth", "Infinite Fuel ON", 3)
-    else
-        notify("Axynth", "Infinite Fuel OFF", 3)
-    end
-end
-
-function ST.toggleNoBrake(state)
-    ST.noBrake = state
-    notify("Axynth", state and "No Brake ON" or "No Brake OFF", 3)
+local function setCarNoBrake(state)
+    local veh = getLocalVehicle()
+    if not veh then return end
+    pcall(function()
+        for _, d in pairs(veh:GetDescendants()) do
+            local n = string.lower(d.Name)
+            if string.find(n, "brake", 1, true) or string.find(n, "brakeforce", 1, true) or string.find(n, "brakes", 1, true) then
+                if state then
+                    pcall(function() d.BrakeForce = 0 end)
+                    pcall(function() d:SetAttribute("BrakeForce", 0) end)
+                else
+                    pcall(function() d:SetAttribute("AxBrakeBackup", d.BrakeForce) end)
+                    pcall(function() d.BrakeForce = d:GetAttribute("AxBrakeBackup") or 1000 end)
+                end
+            end
+        end
+    end)
 end
 
 function ST.spawnCar(carName)
     carName = carName or ST.selectedCar
     local dealer = findRemote("Cars.CarDealer")
     if dealer then
-        fireRemoteSafely(dealer, {carName})
-        notify("Axynth", "Spawning "..carName, 3)
+        local fired = false
+        pcall(function() fired = grFire(dealer, {carName}, "spawncar") end)
+        if not fired then
+            pcall(function() grFire(dealer, {LP, carName}, "spawncar") end)
+        end
+        pcall(function() grFire(dealer, {"Spawn", carName}, "spawncar") end)
+        ntf("Axynth", "Spawn car: "..carName, 4)
         return
     end
     local garage = findRemote("Garage.Garage")
     if garage then
-        fireRemoteSafely(garage, {"Spawn", carName})
-        fireRemoteSafely(garage, {carName})
-        notify("Axynth", "Garage spawn "..carName, 3)
+        pcall(function() grFire(garage, {"Spawn", carName}, "spawncar") end)
+        pcall(function() grFire(garage, {carName}, "spawncar") end)
+        ntf("Axynth", "Garage spawn: "..carName, 4)
     end
 end
 
@@ -199,12 +270,12 @@ function ST.spawnMoney(amount, method)
     elseif method == "Efood" then remote = findRemote("efood.efoodJob")
     end
     if remote then
-        fireRemoteSafely(remote, {amount, "collect"})
-        fireRemoteSafely(remote, {tostring(amount)})
-        fireRemoteSafely(remote, {amount})
-        notify("Axynth", "Money fired via "..method, 3)
+        pcall(function() grFire(remote, {amount, "collect"}, "money") end)
+        pcall(function() grFire(remote, {tostring(amount)}, "money") end)
+        pcall(function() grFire(remote, {amount}, "money") end)
+        ntf("Axynth", "Money fired via "..method.." ("..amount..")", 4)
     else
-        notify("Axynth", "Remote not found: "..method, 3)
+        ntf("Axynth", "Remote not found: "..method, 4)
     end
 end
 
@@ -216,148 +287,71 @@ function ST.spawnItem(itemName, amount)
     local supermarket = findRemote("SupermarketEvent.Triggered")
     local fired = false
     if inv then
-        fireRemoteSafely(inv, {"AddItem", itemName, amount})
-        fireRemoteSafely(inv, {itemName, amount})
-        fired = true
+        pcall(function() if grFire(inv, {"AddItem", itemName, amount}, "item") then fired=true end end)
+        pcall(function() if grFire(inv, {itemName, amount}, "item") then fired=true end end)
     end
     if armory then
-        fireRemoteSafely(armory, {itemName, amount})
-        fired = true
+        pcall(function() if grFire(armory, {itemName, amount}, "item") then fired=true end end)
     end
     if supermarket then
-        fireRemoteSafely(supermarket, {itemName, amount})
-        fired = true
+        pcall(function() if grFire(supermarket, {itemName, amount}, "item") then fired=true end end)
     end
-    if fired then notify("Axynth", "Item fired: "..itemName, 3)
-    else notify("Axynth", "No inventory remote found", 3) end
+    if fired then ntf("Axynth", "Item fired: "..itemName, 4)
+    else ntf("Axynth", "No inventory remote found", 4) end
 end
 
-local function installBypass()
-    if not X.hookmetamethod or not X.getrawmetatable or not X.setreadonly or not X.getnamecallmethod or not X.newcclosure then
-        notify("Axynth", "Executor missing hook APIs", 5)
-        return
-    end
-    local ok, mt = pcall(X.getrawmetatable, game)
-    if not ok then return end
-    pcall(X.setreadonly, mt, false)
-    local oldNC = rawget(mt, "__namecall")
-    local h = function(self, ...)
-        local method = (type(X.getnamecallmethod) == "function") and X.getnamecallmethod() or ""
-        local args = {...}
-        if method == "FireServer" or method == "InvokeServer" then
-            if type(self) == "Instance" and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")) then
-                local name = self.Name
-                if isBlocked(name) and not whitelistRemotes[name] then
-                    return nil
-                end
-            end
-        end
-        return oldNC(self, unpack(args))
-    end
-    if X.newcclosure then h = X.newcclosure(h) end
-    local okw = pcall(function() rawset(mt, "__namecall", h) end)
-    if okw then
-        ST.bypassInstalled = true
-        notify("Axynth", "Anticheat bypass installed", 4)
-    else
-        notify("Axynth", "Bypass install failed", 5)
-    end
-end
-
-function ST.toggleESP(state)
-    ST.esp = state
+function ST.toggleCarGod(state)
+    ST.carGod = state
     if state then
-        RS.RenderStepped:Connect(function()
-            if not ST.esp then return end
-            for _, plr in pairs(P:GetPlayers()) do
-                if plr ~= LP and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                    local hrp = plr.Character.HumanoidRootPart
-                    if not hrp:FindFirstChild("AxESP") then
-                        local gui = Instance.new("BillboardGui")
-                        gui.Name = "AxESP"
-                        gui.Size = UDim2.new(0, 100, 0, 40)
-                        gui.StudsOffset = Vector3.new(0, 3, 0)
-                        gui.AlwaysOnTop = true
-                        local tl = Instance.new("TextLabel")
-                        tl.Size = UDim2.new(1, 0, 1, 0)
-                        tl.BackgroundTransparency = 1
-                        tl.TextColor3 = Color3.fromRGB(255, 0, 255)
-                        tl.TextStrokeTransparency = 0
-                        tl.Text = plr.Name
-                        tl.Parent = gui
-                        gui.Parent = hrp
-                    end
-                end
-            end
+        ST._cargodConn = R.Stepped:Connect(function()
+            setCarHealth(math.huge)
         end)
+        ntf("Axynth", "Car Godmode ON", 3)
     else
-        for _, plr in pairs(P:GetPlayers()) do
-            if plr.Character then
-                local e = plr.Character:FindFirstChild("AxESP", true)
-                if e then e:Destroy() end
-            end
-        end
+        if ST._cargodConn then pcall(function() ST._cargodConn:Disconnect() end) ST._cargodConn = nil end
+        ntf("Axynth", "Car Godmode OFF", 3)
     end
 end
 
-function ST.toggleNoclip(state)
-    ST.noclip = state
+function ST.toggleInfFuel(state)
+    ST.infFuel = state
     if state then
-        RS.Stepped:Connect(function()
-            if not ST.noclip then return end
-            local char = LP.Character
-            if char then
-                for _, p in pairs(char:GetDescendants()) do
-                    if p:IsA("BasePart") then p.CanCollide = false end
-                end
-            end
+        ST._fuelConn = R.Heartbeat:Connect(function()
+            setCarFuel(100)
         end)
-    end
-end
-
-function ST.toggleSpeed(state)
-    ST.speed = state
-    local char = LP.Character
-    local hum = char and char:FindFirstChildOfClass("Humanoid")
-    if hum then
-        if state then hum.WalkSpeed = 40 else hum.WalkSpeed = 16 end
-    end
-end
-
-function ST.toggleGod(state)
-    ST.god = state
-    local char = LP.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if state and hum then
-        hum.MaxHealth = 1e9
-        hum.Health = 1e9
-        notify("Axynth", "Godmode ON", 3)
+        ntf("Axynth", "Infinite Fuel ON", 3)
     else
-        notify("Axynth", "Godmode OFF", 3)
+        if ST._fuelConn then pcall(function() ST._fuelConn:Disconnect() end) ST._fuelConn = nil end
+        ntf("Axynth", "Infinite Fuel OFF", 3)
     end
 end
 
-UIS.JumpRequest:Connect(function()
-    if ST.infJump and LP.Character then
-        local hum = LP.Character:FindFirstChildOfClass("Humanoid")
-        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-    end
-end)
+function ST.toggleNoBrake(state)
+    ST.noBrake = state
+    setCarNoBrake(state)
+    ntf("Axynth", state and "No Brake ON" or "No Brake OFF", 3)
+end
 
+-- REMOTE INSPECTOR
 local function openRemoteInspector()
     local screen = Instance.new("ScreenGui")
     screen.Name = "AxInspector"
     screen.ResetOnSpawn = false
-    pcall(function() X.protectgui(screen) end)
-    screen.Parent = CG
+    pcall(function()
+        local gethui = xnapi("gethui")
+        if gethui then screen.Parent = gethui() end
+    end)
+    if not screen.Parent then pcall(function() screen.Parent = CG end) end
+    if not screen.Parent then screen.Parent = LP:WaitForChild("PlayerGui") end
 
     local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 520, 0, 400)
-    frame.Position = UDim2.new(0.5, -260, 0.5, -200)
+    frame.Size = UDim2.new(0, 560, 0, 420)
+    frame.Position = UDim2.new(0.5, -280, 0.5, -210)
     frame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
     frame.BorderSizePixel = 0
     frame.Parent = screen
+    frame.Active = true
+    frame.Draggable = true
 
     local title = Instance.new("TextLabel")
     title.Size = UDim2.new(1, 0, 0, 30)
@@ -419,7 +413,7 @@ local function openRemoteInspector()
     if ok then
         local oldNC = rawget(mt2, "__namecall")
         local obs = function(self, ...)
-            local method = (type(X.getnamecallmethod) == "function") and X.getnamecallmethod() or ""
+            local method = (type(XN)=="function") and XN() or ""
             if (method == "FireServer" or method == "InvokeServer") and type(self) == "Instance" then
                 local args = {...}
                 local name = self:GetFullName()
@@ -438,13 +432,13 @@ local function openRemoteInspector()
                 end
                 addLine(str)
             end
-            return oldNC(self, unpack(args))
+            return oldNC(self, unpack(...))
         end
-        local hc = X.newcclosure and X.newcclosure(obs) or obs
+        local hc = XC and XC(obs) or obs
         pcall(function()
-            pcall(X.setreadonly, mt2, false)
+            pcall(XS, mt2, false)
             rawset(mt2, "__namecall", hc)
-            pcall(X.setreadonly, mt2, true)
+            pcall(XS, mt2, true)
         end)
     end
 
@@ -454,271 +448,937 @@ local function openRemoteInspector()
         if rem then addLine("FOUND: " .. path .. " (" .. rem.ClassName .. ")") else addLine("NOT FOUND: " .. path) end
     end)
 
-    notify("Axynth", "Inspector opened. Fire remotes normally to capture args.", 6)
+    ntf("Axynth", "Inspector opened. Fire remotes normally to capture args.", 6)
+end
+-- Axynth Reborn Menu - PART 2
+-- UI helpers, main GUI frame, tabs, Home tab, World tab, Player tab
+
+-- UI helpers
+local TH = {p=Color3.fromRGB(15,15,15),s=Color3.fromRGB(22,22,22),b=Color3.fromRGB(30,30,30),bh=Color3.fromRGB(45,45,45),t=Color3.fromRGB(230,230,230),a=Color3.fromRGB(255,255,255),g=Color3.fromRGB(80,255,120),r=Color3.fromRGB(255,80,80)}
+local KB = {}
+local KBMode={}
+local KBActive={}
+local kbBtns={}
+local waitingForKey = nil
+local togUpdates={}
+
+local function tw(o,p,d)
+    local t=TW:Create(o,TweenInfo.new(d or 0.25,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),p)
+    t:Play()
+    return t
+end
+local function twFast(o,p,d)
+    local t=TW:Create(o,TweenInfo.new(d or 0.15,Enum.EasingStyle.Back,Enum.EasingDirection.Out),p)
+    t:Play()
+    return t
+end
+local function mkCorner(p,r)
+    local c=Instance.new("UICorner",p)
+    c.CornerRadius=UDim.new(0,r or 8)
+    return c
+end
+local function mkStroke(p,c,w)
+    local s=Instance.new("UIStroke",p)
+    s.Color=c or Color3.fromRGB(60,60,90)
+    s.Thickness=w or 1
+    s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    return s
+end
+local function mkPadding(p,t,b,l,r2)
+    local pd=Instance.new("UIPadding",p)
+    pd.PaddingTop=UDim.new(0,t or 4)
+    pd.PaddingBottom=UDim.new(0,b or 4)
+    pd.PaddingLeft=UDim.new(0,l or 6)
+    pd.PaddingRight=UDim.new(0,r2 or 6)
+    return pd
+end
+local function sep(p)
+    local f=Instance.new("Frame")
+    f.Size=UDim2.new(1,-12,0,1)
+    f.Position=UDim2.new(0,6,0,0)
+    f.BackgroundColor3=Color3.fromRGB(50,50,75)
+    f.BorderSizePixel=0
+    f.Parent=p
+end
+local function lbl(p,t)
+    local l=Instance.new("TextLabel")
+    l.Size=UDim2.new(1,-12,0,22)
+    l.Position=UDim2.new(0,6,0,0)
+    l.BackgroundTransparency=1
+    l.Text=t
+    l.TextColor3=TH.t
+    l.TextSize=11
+    l.Font=Enum.Font.GothamBold
+    l.TextXAlignment=Enum.TextXAlignment.Left
+    l.Parent=p
+    return l
+end
+local function btn(p,t,fn)
+    local b=Instance.new("TextButton")
+    b.Size=UDim2.new(1,-12,0,30)
+    b.Position=UDim2.new(0,6,0,0)
+    b.BackgroundColor3=TH.b
+    b.BorderSizePixel=0
+    b.Text=t
+    b.TextColor3=TH.t
+    b.TextSize=12
+    b.Font=Enum.Font.Gotham
+    b.TextXAlignment=Enum.TextXAlignment.Left
+    b.Parent=p
+    mkCorner(b,6)
+    mkStroke(b,TH.a,1)
+    b.MouseButton1Click:Connect(fn)
+    return b
+end
+local function tog(p,t,gf,fn,id)
+    local b=Instance.new("TextButton")
+    b.Size=UDim2.new(1,-12,0,34)
+    b.Position=UDim2.new(0,6,0,0)
+    b.BackgroundColor3=TH.b
+    b.BorderSizePixel=0
+    local st=gf()
+    b.Text="  "..t..": "..(st and "ON" or "OFF")
+    b.TextColor3=st and TH.g or TH.t
+    b.TextSize=13
+    b.Font=Enum.Font.GothamMedium
+    b.TextXAlignment=Enum.TextXAlignment.Left
+    b.Parent=p
+    mkCorner(b,6)
+    mkStroke(b,st and TH.g or Color3.fromRGB(60,60,90),1)
+    local kbBtn=Instance.new("TextButton")
+    kbBtn.Size=UDim2.new(0,40,0,22)
+    kbBtn.Position=UDim2.new(1,-48,0,6)
+    kbBtn.BackgroundColor3=TH.p
+    kbBtn.BorderSizePixel=0
+    kbBtn.Text="NONE"
+    kbBtn.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
+    kbBtn.TextSize=9
+    kbBtn.Font=Enum.Font.GothamBold
+    kbBtn.Parent=b
+    mkCorner(kbBtn,4)
+    mkStroke(kbBtn,TH.a,1)
+    if id then kbBtns[id]=kbBtn end
+    kbBtn.MouseButton1Click:Connect(function()
+        waitingForKey=id
+        kbBtn.Text="..."
+        kbBtn.TextColor3=TH.r
+        ntf("Keybind","Press key for: "..t.." (Backspace=clear, RMB on box=hold/toggle)",6)
+    end)
+    kbBtn.MouseButton2Click:Connect(function()
+        if id then
+            KBMode[id]=(KBMode[id]=="hold") and "toggle" or "hold"
+            kbBtn.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
+            ntf("Keybind",(KBMode[id]=="hold") and "Mode: HOLD" or "Mode: TOGGLE")
+        end
+    end)
+    b.MouseEnter:Connect(function() twFast(b,{BackgroundColor3=TH.bh}) end)
+    b.MouseLeave:Connect(function() tw(b,{BackgroundColor3=TH.b},0.2) end)
+    b.MouseButton1Click:Connect(function()
+        twFast(b,{BackgroundColor3=TH.a},0.08)
+        wait(0.08)
+        local okE,eE=pcall(fn)
+        if not okE then
+            pcall(function() print("[Axynth][tog] "..tostring(t)..": "..tostring(eE)) end)
+            pcall(function() ntf("Error",tostring(t)..": "..tostring(eE),7) end)
+        end
+        local s=gf()
+        tw(b,{BackgroundColor3=s and Color3.fromRGB(30,60,30) or TH.b},0.15)
+        b.Text="  "..t..": "..(s and "ON" or "OFF")
+        b.TextColor3=s and TH.g or TH.t
+        pcall(function() b.UIStroke.Color=s and TH.g or Color3.fromRGB(60,60,90) end)
+    end)
+    local updateFn=function()
+        local s=gf()
+        b.Text="  "..t..": "..(s and "ON" or "OFF")
+        b.TextColor3=s and TH.g or TH.t
+        pcall(function() b.UIStroke.Color=s and TH.g or Color3.fromRGB(60,60,90) end)
+    end
+    togUpdates[b]=updateFn
+    return b
 end
 
-local function buildMenu()
-    local screen = Instance.new("ScreenGui")
-    screen.Name = "AxynthMenu"
-    screen.ResetOnSpawn = false
-    pcall(function() X.protectgui(screen) end)
-    screen.Parent = CG
+-- Main GUI
+local SG=Instance.new("ScreenGui")
+SG.Name="AxynthMenu"
+SG.ResetOnSpawn=false
+SG.DisplayOrder=999
+SG.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+SG.IgnoreGuiInset=true
+pcall(function()
+    local gethui = xnapi("gethui")
+    if gethui then SG.Parent=gethui() end
+end)
+if not SG.Parent then pcall(function() SG.Parent=CG end) end
+if not SG.Parent then SG.Parent=LP:WaitForChild("PlayerGui") end
 
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(0, 340, 0, 460)
-    frame.Position = UDim2.new(0, 20, 0.5, -230)
-    frame.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
-    frame.BorderSizePixel = 0
-    frame.Parent = screen
-    frame.Active = true
+local MF=Instance.new("Frame")
+MF.Size=UDim2.new(0,520,0,480)
+MF.Position=UDim2.new(0.5,-260,0.5,-240)
+MF.BackgroundColor3=TH.p
+MF.BackgroundTransparency=1
+MF.BorderSizePixel=0
+MF.Active=true
+MF.Draggable=true
+MF.Visible=false
+MF.Parent=SG
+MF.ClipsDescendants=true
+mkCorner(MF,12)
+mkStroke(MF,TH.a,2)
 
-    local draggable = false
-    local dragInput, dragStart, startPos
-    frame.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            draggable = true
-            dragStart = input.Position
-            startPos = frame.Position
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then draggable = false end
+local TB=Instance.new("Frame")
+TB.Size=UDim2.new(1,0,0,40)
+TB.BackgroundColor3=TH.s
+TB.BorderSizePixel=0
+TB.Parent=MF
+mkCorner(TB,12)
+
+local TL=Instance.new("TextLabel")
+TL.Size=UDim2.new(1,-50,1,0)
+TL.Position=UDim2.new(0,16,0,0)
+TL.BackgroundTransparency=1
+TL.Text="AXYNTH"
+TL.TextColor3=TH.a
+TL.TextSize=18
+TL.Font=Enum.Font.GothamBlack
+TL.TextXAlignment=Enum.TextXAlignment.Left
+TL.Parent=TB
+
+local XBtn=Instance.new("TextButton")
+XBtn.Size=UDim2.new(0,32,0,32)
+XBtn.Position=UDim2.new(1,-38,0,4)
+XBtn.BackgroundTransparency=1
+XBtn.Text="X"
+XBtn.TextColor3=TH.r
+XBtn.TextSize=20
+XBtn.Font=Enum.Font.GothamBold
+XBtn.Parent=TB
+XBtn.MouseButton1Click:Connect(function()
+    ST.menuOpen=false
+    tw(MF,{Position=UDim2.new(0.5,-260,0.5,-280),BackgroundTransparency=1,Size=UDim2.new(0,520,0,420)},0.3)
+    wait(0.3)
+    MF.Visible=false
+    MF.Position=UDim2.new(0.5,-260,0.5,-240)
+    MF.Size=UDim2.new(0,520,0,480)
+    MF.BackgroundTransparency=0.02
+end)
+
+local OVF=Instance.new("Frame")
+OVF.Name="AxOverlay"
+OVF.Size=UDim2.fromScale(1,1)
+OVF.BackgroundTransparency=1
+OVF.BorderSizePixel=0
+OVF.ZIndex=100
+OVF.Active=false
+OVF.ClipsDescendants=false
+OVF.Parent=SG
+
+local CFB=Instance.new("Frame")
+CFB.Size=UDim2.new(1,0,0,38)
+CFB.Position=UDim2.new(0,0,0,40)
+CFB.BackgroundColor3=Color3.fromRGB(20,20,36)
+CFB.BorderSizePixel=0
+CFB.Parent=MF
+
+local tabs={}
+local tF={}
+local tNames={{"home","Home"},{"world","World"},{"plr","Players"},{"exploit","Exploit"},{"set","Settings"}}
+for i,n in pairs(tNames) do
+    local f=Instance.new("TextButton")
+    f.Size=UDim2.new(0,78,0,30)
+    f.Position=UDim2.new(0,(i-1)*82+4,0,4)
+    f.BackgroundColor3=TH.p
+    f.BorderSizePixel=0
+    f.Text=n[2]
+    f.TextColor3=TH.t
+    f.TextSize=10
+    f.Font=Enum.Font.GothamBold
+    f.Parent=CFB
+    mkCorner(f,6)
+    local fr=Instance.new("ScrollingFrame")
+    fr.Size=UDim2.new(1,-16,1,-86)
+    fr.Position=UDim2.new(0,8,0,82)
+    fr.BackgroundTransparency=1
+    fr.BorderSizePixel=0
+    fr.ScrollBarThickness=4
+    fr.ScrollBarImageColor3=TH.a
+    fr.CanvasSize=UDim2.new(0,0,0,0)
+    fr.Visible=false
+    fr.Parent=MF
+    fr.AutomaticCanvasSize=Enum.AutomaticSize.Y
+    fr.ScrollingDirection=Enum.ScrollingDirection.Y
+    fr.ElasticBehavior=Enum.ElasticBehavior.Never
+    fr.TopImage="rbxasset://textures/ui/Scroll/scroll-middle.png"
+    fr.BottomImage="rbxasset://textures/ui/Scroll/scroll-middle.png"
+    local layout=Instance.new("UIListLayout",fr)
+    layout.Padding=UDim.new(0,4)
+    layout.SortOrder=Enum.SortOrder.LayoutOrder
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        fr.CanvasSize=UDim2.new(0,0,0,layout.AbsoluteContentSize.Y+8)
+    end)
+    mkPadding(fr,4,4,2,2)
+    tabs[n[1]]={btn=f,frame=fr}
+    tF[n[1]]=fr
+    f.MouseButton1Click:Connect(function()
+        for _,v in pairs(tabs) do
+            v.frame.Visible=false
+            v.btn.BackgroundColor3=TH.p
+            v.btn.TextColor3=TH.t
+        end
+        fr.Visible=true
+        tw(f,{BackgroundColor3=TH.a,TextColor3=Color3.fromRGB(15,15,15)},0.2)
+    end)
+end
+tabs["home"].frame.Visible=true
+tw(tabs["home"].btn,{BackgroundColor3=TH.a,TextColor3=Color3.fromRGB(15,15,15)},0.2)
+
+local allToggles={}
+_G.AxST=ST
+
+-- HOME TAB
+local tH=tF["home"]
+lbl(tH,">> SPEED")
+btn(tH,"Speed 40",function()
+    ST.speedPreset=40
+    pcall(function()
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h and not h.Seated and h.Health>0 then h.WalkSpeed=40 end
+    end)
+    ntf("Speed","40 - applied")
+end,"sp100")
+btn(tH,"Speed 55",function()
+    ST.speedPreset=55
+    pcall(function()
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h and not h.Seated and h.Health>0 then h.WalkSpeed=55 end
+    end)
+    ntf("Speed","55 - applied")
+end,"sp250")
+btn(tH,"Speed 70",function()
+    ST.speedPreset=70
+    pcall(function()
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h and not h.Seated and h.Health>0 then h.WalkSpeed=70 end
+    end)
+    ntf("Speed","70 - applied")
+end,"sp500")
+btn(tH,"Reset Speed",function()
+    ST.speedPreset=0
+    pcall(function()
+        local ch=LP.Character
+        if ch then
+            local h=ch:FindFirstChildOfClass("Humanoid")
+            if h then h.WalkSpeed=16 end
+        end
+    end)
+    ntf("Speed","Reset 16")
+end,"sprst")
+sep(tH)
+lbl(tH,">> JUMP")
+btn(tH,"Jump 75",function()
+    ST.jumpPreset=75
+    pcall(function()
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h and not h.Seated and h.Health>0 then
+            if h.UseJumpPower then h.JumpPower=75 else h.JumpHeight=math.max(5,math.floor(75*0.14+0.5)) end
+        end
+    end)
+    ntf("Jump","75 - applied")
+end,"jp100")
+btn(tH,"Jump 100",function()
+    ST.jumpPreset=100
+    pcall(function()
+        local h=LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if h and not h.Seated and h.Health>0 then
+            if h.UseJumpPower then h.JumpPower=100 else h.JumpHeight=math.max(5,math.floor(100*0.14+0.5)) end
+        end
+    end)
+    ntf("Jump","100 - applied")
+end,"jp300")
+sep(tH)
+lbl(tH,">> VEHICLE SPAWN")
+local carDropBtn=Instance.new("TextButton")
+carDropBtn.Size=UDim2.new(1,-12,0,34)
+carDropBtn.Position=UDim2.new(0,6,0,0)
+carDropBtn.BackgroundColor3=TH.b
+carDropBtn.BorderSizePixel=0
+carDropBtn.Text="  Car: "..ST.selectedCar
+carDropBtn.TextColor3=TH.t
+carDropBtn.TextSize=12
+carDropBtn.Font=Enum.Font.GothamMedium
+carDropBtn.TextXAlignment=Enum.TextXAlignment.Left
+carDropBtn.Parent=tH
+mkCorner(carDropBtn,6)
+mkStroke(carDropBtn,TH.a,1)
+local carDropOpen=false
+local carDropList=nil
+carDropBtn.MouseButton1Click:Connect(function()
+    carDropOpen=not carDropOpen
+    if carDropOpen then
+        if carDropList then carDropList:Destroy() end
+        carDropList=Instance.new("ScrollingFrame")
+        local bw=carDropBtn.AbsoluteSize.X
+        if bw<40 then bw=300 end
+        carDropList.Size=UDim2.fromOffset(bw,200)
+        carDropList.BackgroundColor3=TH.s
+        carDropList.BorderSizePixel=0
+        carDropList.ScrollBarThickness=3
+        carDropList.ScrollBarImageColor3=TH.a
+        carDropList.ZIndex=110
+        carDropList.Active=true
+        carDropList.Parent=OVF
+        carDropList.CanvasSize=UDim2.new(0,0,0,0)
+        carDropList.AutomaticCanvasSize=Enum.AutomaticSize.Y
+        carDropList.ScrollingDirection=Enum.ScrollingDirection.Y
+        mkCorner(carDropList,6)
+        mkStroke(carDropList,TH.a,1)
+        mkPadding(carDropList,2,2,4,4)
+        local abp=carDropBtn.AbsolutePosition
+        local aop=OVF.AbsolutePosition
+        carDropList.Position=UDim2.fromOffset(abp.X-aop.X,abp.Y-aop.Y+carDropBtn.AbsoluteSize.Y)
+        local y=4
+        for _,cn in ipairs(carList) do
+            local o=Instance.new("TextButton")
+            o.Size=UDim2.new(1,-8,0,26)
+            o.Position=UDim2.new(0,4,0,y)
+            o.BackgroundColor3=TH.b
+            o.BorderSizePixel=0
+            o.Text="  "..cn
+            o.TextColor3=TH.t
+            o.TextXAlignment=Enum.TextXAlignment.Left
+            o.TextSize=12
+            o.Font=Enum.Font.Gotham
+            o.ZIndex=111
+            o.Parent=carDropList
+            mkCorner(o,4)
+            y=y+28
+            o.MouseEnter:Connect(function() o.BackgroundColor3=TH.bh end)
+            o.MouseLeave:Connect(function() o.BackgroundColor3=TH.b end)
+            o.MouseButton1Click:Connect(function()
+                ST.selectedCar=cn
+                carDropBtn.Text="  Car: "..cn
+                carDropOpen=false
+                if carDropList then carDropList:Destroy() carDropList=nil end
+                ntf("Axynth","Selected: "..cn)
             end)
         end
-    end)
-    frame.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.TouchMovement then
-            dragInput = input
-        end
-    end)
-    UIS.InputChanged:Connect(function(input)
-        if input == dragInput and draggable then
-            local delta = input.Position - dragStart
-            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end)
-
-    local title = Instance.new("TextLabel")
-    title.Size = UDim2.new(1, 0, 0, 32)
-    title.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
-    title.Text = "Axynth Reborn"
-    title.TextColor3 = Color3.fromRGB(255, 255, 255)
-    title.TextSize = 18
-    title.Font = Enum.Font.GothamBold
-    title.Parent = frame
-
-    local close = Instance.new("TextButton")
-    close.Size = UDim2.new(0, 24, 0, 24)
-    close.Position = UDim2.new(1, -28, 0, 6)
-    close.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-    close.Text = "X"
-    close.TextColor3 = Color3.fromRGB(255, 255, 255)
-    close.TextSize = 14
-    close.Parent = frame
-
-    local scroll = Instance.new("ScrollingFrame")
-    scroll.Size = UDim2.new(1, -12, 1, -44)
-    scroll.Position = UDim2.new(0, 6, 0, 40)
-    scroll.BackgroundTransparency = 1
-    scroll.BorderSizePixel = 0
-    scroll.ScrollBarThickness = 4
-    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-    scroll.Parent = frame
-
-    local listLayout = Instance.new("UIListLayout")
-    listLayout.Padding = UDim.new(0, 6)
-    listLayout.Parent = scroll
-
-    local function section(text)
-        local s = Instance.new("TextLabel")
-        s.Size = UDim2.new(1, -10, 0, 20)
-        s.BackgroundTransparency = 1
-        s.Text = text
-        s.TextColor3 = Color3.fromRGB(150, 150, 160)
-        s.TextSize = 13
-        s.TextXAlignment = Enum.TextXAlignment.Left
-        s.Parent = scroll
-        return s
+        carDropList.CanvasSize=UDim2.new(0,0,0,y+4)
+    else
+        if carDropList then carDropList:Destroy() carDropList=nil end
     end
+end)
+btn(tH,"Spawn Selected Car",function()
+    ST.spawnCar(ST.selectedCar)
+end,"spawncar")
+sep(tH)
+table.insert(allToggles,tog(tH,"Car Godmode",function() return ST.carGod end, ST.toggleCarGod, "cargod"))
+table.insert(allToggles,tog(tH,"Infinite Fuel",function() return ST.infFuel end, ST.toggleInfFuel, "inffuel"))
+table.insert(allToggles,tog(tH,"No Brake",function() return ST.noBrake end, ST.toggleNoBrake, "nobrake"))
 
-    local function toggle(label, callback)
-        local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, -10, 0, 30)
-        btn.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
-        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        btn.TextSize = 14
-        btn.Font = Enum.Font.Gotham
-        btn.Text = label .. ": OFF"
-        btn.Parent = scroll
-        local state = false
-        btn.MouseButton1Click:Connect(function()
-            state = not state
-            callback(state)
-            btn.Text = label .. ": " .. (state and "ON" or "OFF")
-            btn.BackgroundColor3 = state and Color3.fromRGB(60, 160, 90) or Color3.fromRGB(35, 35, 42)
+-- WORLD TAB
+local tW=tF["world"]
+lbl(tW,">> MONEY / ITEMS")
+local moneyMethods = {"ATM","Claim","BankGrab","JobCenter","Efood"}
+local moneyBtn=Instance.new("TextButton")
+moneyBtn.Size=UDim2.new(1,-12,0,34)
+moneyBtn.Position=UDim2.new(0,6,0,0)
+moneyBtn.BackgroundColor3=TH.b
+moneyBtn.BorderSizePixel=0
+moneyBtn.Text="  Method: "..ST.selectedMoneyMethod
+moneyBtn.TextColor3=TH.t
+moneyBtn.TextSize=12
+moneyBtn.Font=Enum.Font.GothamMedium
+moneyBtn.TextXAlignment=Enum.TextXAlignment.Left
+moneyBtn.Parent=tW
+mkCorner(moneyBtn,6)
+mkStroke(moneyBtn,TH.a,1)
+local moneyOpen=false
+local moneyList=nil
+moneyBtn.MouseButton1Click:Connect(function()
+    moneyOpen=not moneyOpen
+    if moneyOpen then
+        if moneyList then moneyList:Destroy() end
+        moneyList=Instance.new("ScrollingFrame")
+        local bw=moneyBtn.AbsoluteSize.X
+        if bw<40 then bw=300 end
+        moneyList.Size=UDim2.fromOffset(bw,140)
+        moneyList.BackgroundColor3=TH.s
+        moneyList.BorderSizePixel=0
+        moneyList.ScrollBarThickness=3
+        moneyList.ScrollBarImageColor3=TH.a
+        moneyList.ZIndex=110
+        moneyList.Active=true
+        moneyList.Parent=OVF
+        moneyList.CanvasSize=UDim2.new(0,0,0,0)
+        moneyList.AutomaticCanvasSize=Enum.AutomaticSize.Y
+        moneyList.ScrollingDirection=Enum.ScrollingDirection.Y
+        mkCorner(moneyList,6)
+        mkStroke(moneyList,TH.a,1)
+        mkPadding(moneyList,2,2,4,4)
+        local abp=moneyBtn.AbsolutePosition
+        local aop=OVF.AbsolutePosition
+        moneyList.Position=UDim2.fromOffset(abp.X-aop.X,abp.Y-aop.Y+moneyBtn.AbsoluteSize.Y)
+        local y=4
+        for _,mn in ipairs(moneyMethods) do
+            local o=Instance.new("TextButton")
+            o.Size=UDim2.new(1,-8,0,26)
+            o.Position=UDim2.new(0,4,0,y)
+            o.BackgroundColor3=TH.b
+            o.BorderSizePixel=0
+            o.Text="  "..mn
+            o.TextColor3=TH.t
+            o.TextXAlignment=Enum.TextXAlignment.Left
+            o.TextSize=12
+            o.Font=Enum.Font.Gotham
+            o.ZIndex=111
+            o.Parent=moneyList
+            mkCorner(o,4)
+            y=y+28
+            o.MouseEnter:Connect(function() o.BackgroundColor3=TH.bh end)
+            o.MouseLeave:Connect(function() o.BackgroundColor3=TH.b end)
+            o.MouseButton1Click:Connect(function()
+                ST.selectedMoneyMethod=mn
+                moneyBtn.Text="  Method: "..mn
+                moneyOpen=false
+                if moneyList then moneyList:Destroy() moneyList=nil end
+                ntf("Axynth","Method: "..mn)
+            end)
+        end
+        moneyList.CanvasSize=UDim2.new(0,0,0,y+4)
+    else
+        if moneyList then moneyList:Destroy() moneyList=nil end
+    end
+end)
+local moneyAmt=Instance.new("TextBox")
+moneyAmt.Size=UDim2.new(1,-12,0,30)
+moneyAmt.Position=UDim2.new(0,6,0,0)
+moneyAmt.BackgroundColor3=TH.b
+moneyAmt.BorderSizePixel=0
+moneyAmt.PlaceholderText="amount (e.g. 10000)"
+moneyAmt.PlaceholderColor3=Color3.fromRGB(100,100,120)
+moneyAmt.Text=""
+moneyAmt.TextColor3=TH.t
+moneyAmt.TextSize=12
+moneyAmt.Font=Enum.Font.Gotham
+moneyAmt.ClearTextOnFocus=false
+moneyAmt.Parent=tW
+mkCorner(moneyAmt,6)
+mkStroke(moneyAmt,Color3.fromRGB(60,60,90),1)
+btn(tW,"Spawn Money",function()
+    local amt=tonumber(moneyAmt.Text) or 10000
+    ST.spawnMoney(amt, ST.selectedMoneyMethod)
+end,"spawnmoney")
+sep(tW)
+lbl(tW,">> ITEM SPAWN")
+local itemBox=Instance.new("TextBox")
+itemBox.Size=UDim2.new(1,-12,0,30)
+itemBox.Position=UDim2.new(0,6,0,0)
+itemBox.BackgroundColor3=TH.b
+itemBox.BorderSizePixel=0
+itemBox.PlaceholderText="item name (e.g. Medkit, Gold)"
+itemBox.PlaceholderColor3=Color3.fromRGB(100,100,120)
+itemBox.Text=""
+itemBox.TextColor3=TH.t
+itemBox.TextSize=12
+itemBox.Font=Enum.Font.Gotham
+itemBox.ClearTextOnFocus=false
+itemBox.Parent=tW
+mkCorner(itemBox,6)
+mkStroke(itemBox,Color3.fromRGB(60,60,90),1)
+local itemAmt=Instance.new("TextBox")
+itemAmt.Size=UDim2.new(0,70,0,30)
+itemAmt.Position=UDim2.new(1,-80,0,0)
+itemAmt.BackgroundColor3=TH.b
+itemAmt.BorderSizePixel=0
+itemAmt.Text="1"
+itemAmt.TextColor3=TH.t
+itemAmt.TextSize=12
+itemAmt.Font=Enum.Font.Gotham
+itemAmt.Parent=tW
+mkCorner(itemAmt,6)
+mkStroke(itemAmt,Color3.fromRGB(60,60,90),1)
+btn(tW,"Spawn Item",function()
+    ST.spawnItem(itemBox.Text, tonumber(itemAmt.Text) or 1)
+end,"spawnitem")
+sep(tW)
+btn(tW,"Open Remote Inspector", openRemoteInspector, "inspect")
+btn(tW,"Dump All Remotes", function()
+    local lines={}
+    pcall(function()
+        for _,parent in ipairs({RS,W}) do
+            for _,d in pairs(parent:GetDescendants()) do
+                if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                    table.insert(lines,(d:IsA("RemoteFunction") and "RF " or "RE ")..d:GetFullName())
+                end
+            end
+        end
+    end)
+    table.sort(lines)
+    local msg=table.concat(lines,"\n")
+    ntf("Remotes","#"..#lines.." remotes dumped -> clipboard",6)
+    print("[Axynth REMOTES]\n"..msg)
+    pcall(function() setclipboard(msg) end)
+end,"dumprems")
+
+-- PLAYER TAB
+local tPl=tF["plr"]
+table.insert(allToggles,tog(tPl,"Godmode",function() return ST.godmodeLoop end,function()
+    ST.godmodeLoop=not ST.godmodeLoop
+    if ST.godmodeLoop then
+        pcall(function()
+            local ch=LP.Character
+            if ch then
+                local hum=ch:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    hum.MaxHealth=10000000
+                    hum.Health=10000000
+                end
+            end
         end)
-        return btn
+        ntf("Godmode","ON")
+    else
+        ntf("Godmode","OFF")
     end
-
-    section("PLAYER")
-    toggle("Godmode", ST.toggleGod)
-    toggle("Noclip", ST.toggleNoclip)
-    toggle("Speed", ST.toggleSpeed)
-    toggle("Inf Jump", function(s) ST.infJump = s end)
-    toggle("ESP", ST.toggleESP)
-
-    section("VEHICLE")
-    toggle("Car Godmode", ST.toggleCarGod)
-    toggle("Infinite Fuel", ST.toggleInfFuel)
-    toggle("No Brake", ST.toggleNoBrake)
-
-    local carLabel = Instance.new("TextLabel")
-    carLabel.Size = UDim2.new(1, -10, 0, 20)
-    carLabel.BackgroundTransparency = 1
-    carLabel.Text = "Spawn Car"
-    carLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
-    carLabel.TextSize = 13
-    carLabel.TextXAlignment = Enum.TextXAlignment.Left
-    carLabel.Parent = scroll
-
-    local carDropdown = Instance.new("TextButton")
-    carDropdown.Size = UDim2.new(1, -10, 0, 30)
-    carDropdown.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
-    carDropdown.TextColor3 = Color3.fromRGB(255, 255, 255)
-    carDropdown.TextSize = 13
-    carDropdown.Font = Enum.Font.Gotham
-    carDropdown.Text = ST.selectedCar
-    carDropdown.Parent = scroll
-
-    local spawnCarBtn = Instance.new("TextButton")
-    spawnCarBtn.Size = UDim2.new(1, -10, 0, 32)
-    spawnCarBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 255)
-    spawnCarBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    spawnCarBtn.TextSize = 14
-    spawnCarBtn.Font = Enum.Font.GothamBold
-    spawnCarBtn.Text = "Spawn Selected Car"
-    spawnCarBtn.Parent = scroll
-
-    local carIdx = 1
-    carDropdown.MouseButton1Click:Connect(function()
-        carIdx = carIdx % #ST.carList + 1
-        ST.selectedCar = ST.carList[carIdx]
-        carDropdown.Text = ST.selectedCar
-    end)
-    spawnCarBtn.MouseButton1Click:Connect(function() ST.spawnCar(ST.selectedCar) end)
-
-    section("MONEY / ITEMS")
-    local moneyLabel = Instance.new("TextLabel")
-    moneyLabel.Size = UDim2.new(1, -10, 0, 20)
-    moneyLabel.BackgroundTransparency = 1
-    moneyLabel.Text = "Money Method"
-    moneyLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
-    moneyLabel.TextSize = 13
-    moneyLabel.TextXAlignment = Enum.TextXAlignment.Left
-    moneyLabel.Parent = scroll
-
-    local moneyMethods = {"ATM", "Claim", "BankGrab", "JobCenter", "Efood"}
-    local moneyBtn = Instance.new("TextButton")
-    moneyBtn.Size = UDim2.new(1, -10, 0, 30)
-    moneyBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
-    moneyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    moneyBtn.TextSize = 13
-    moneyBtn.Font = Enum.Font.Gotham
-    moneyBtn.Text = ST.selectedMoneyMethod
-    moneyBtn.Parent = scroll
-
-    local midx = 1
-    moneyBtn.MouseButton1Click:Connect(function()
-        midx = midx % #moneyMethods + 1
-        ST.selectedMoneyMethod = moneyMethods[midx]
-        moneyBtn.Text = ST.selectedMoneyMethod
-    end)
-
-    local moneyAmt = Instance.new("TextBox")
-    moneyAmt.Size = UDim2.new(1, -10, 0, 30)
-    moneyAmt.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-    moneyAmt.TextColor3 = Color3.fromRGB(255, 255, 255)
-    moneyAmt.TextSize = 13
-    moneyAmt.Font = Enum.Font.Gotham
-    moneyAmt.PlaceholderText = "amount"
-    moneyAmt.Text = "10000"
-    moneyAmt.Parent = scroll
-
-    local spawnMoneyBtn = Instance.new("TextButton")
-    spawnMoneyBtn.Size = UDim2.new(1, -10, 0, 32)
-    spawnMoneyBtn.BackgroundColor3 = Color3.fromRGB(255, 180, 40)
-    spawnMoneyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    spawnMoneyBtn.TextSize = 14
-    spawnMoneyBtn.Font = Enum.Font.GothamBold
-    spawnMoneyBtn.Text = "Spawn Money"
-    spawnMoneyBtn.Parent = scroll
-    spawnMoneyBtn.MouseButton1Click:Connect(function()
-        local amt = tonumber(moneyAmt.Text) or 10000
-        ST.spawnMoney(amt, ST.selectedMoneyMethod)
-    end)
-
-    local itemBox = Instance.new("TextBox")
-    itemBox.Size = UDim2.new(1, -10, 0, 30)
-    itemBox.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-    itemBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    itemBox.TextSize = 13
-    itemBox.Font = Enum.Font.Gotham
-    itemBox.PlaceholderText = "item name"
-    itemBox.Parent = scroll
-
-    local itemAmt = Instance.new("TextBox")
-    itemAmt.Size = UDim2.new(0, 70, 0, 30)
-    itemAmt.Position = UDim2.new(1, -80, 0, 0)
-    itemAmt.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
-    itemAmt.TextColor3 = Color3.fromRGB(255, 255, 255)
-    itemAmt.TextSize = 13
-    itemAmt.Font = Enum.Font.Gotham
-    itemAmt.Text = "1"
-    itemAmt.Parent = scroll
-
-    local spawnItemBtn = Instance.new("TextButton")
-    spawnItemBtn.Size = UDim2.new(1, -10, 0, 32)
-    spawnItemBtn.BackgroundColor3 = Color3.fromRGB(255, 100, 100)
-    spawnItemBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    spawnItemBtn.TextSize = 14
-    spawnItemBtn.Font = Enum.Font.GothamBold
-    spawnItemBtn.Text = "Spawn Item"
-    spawnItemBtn.Parent = scroll
-    spawnItemBtn.MouseButton1Click:Connect(function()
-        ST.spawnItem(itemBox.Text, tonumber(itemAmt.Text) or 1)
-    end)
-
-    section("TOOLS")
-    local inspectBtn = Instance.new("TextButton")
-    inspectBtn.Size = UDim2.new(1, -10, 0, 32)
-    inspectBtn.BackgroundColor3 = Color3.fromRGB(90, 60, 180)
-    inspectBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    inspectBtn.TextSize = 14
-    inspectBtn.Font = Enum.Font.GothamBold
-    inspectBtn.Text = "Open Remote Inspector"
-    inspectBtn.Parent = scroll
-    inspectBtn.MouseButton1Click:Connect(openRemoteInspector)
-
-    local bypassBtn = Instance.new("TextButton")
-    bypassBtn.Size = UDim2.new(1, -10, 0, 32)
-    bypassBtn.BackgroundColor3 = Color3.fromRGB(120, 50, 50)
-    bypassBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    bypassBtn.TextSize = 14
-    bypassBtn.Font = Enum.Font.GothamBold
-    bypassBtn.Text = "Install Anticheat Bypass"
-    bypassBtn.Parent = scroll
-    bypassBtn.MouseButton1Click:Connect(installBypass)
-
-    close.MouseButton1Click:Connect(function() screen:Destroy() end)
-
-    UIS.InputBegan:Connect(function(input, gpe)
-        if gpe then return end
-        if input.KeyCode == Enum.KeyCode.RightShift then
-            frame.Visible = not frame.Visible
+end,"godloop"))
+table.insert(allToggles,tog(tPl,"Noclip",function() return ST.noclip end,function()
+    ST.noclip=not ST.noclip
+    pcall(function()
+        local r=findRemote("NoclipEvent")
+        if r then
+            grFire(r,{ST.noclip},"noclip")
+            grFire(r,{LP,ST.noclip},"noclip")
         end
     end)
+    ntf("Noclip",ST.noclip and "ON" or "OFF")
+end,"noclip"))
+table.insert(allToggles,tog(tPl,"Inf Jump",function() return ST.infJump end,function()
+    ST.infJump=not ST.infJump
+    ntf("InfJump",ST.infJump and "ON" or "OFF")
+end,"infjump"))
+table.insert(allToggles,tog(tPl,"Fly",function() return ST.fly end,function()
+    ST.fly=not ST.fly
+    ntf("Fly",ST.fly and "ON" or "OFF")
+end,"fly"))
+table.insert(allToggles,tog(tPl,"ESP",function() return ST.esp end,function()
+    ST.esp=not ST.esp
+    ntf("ESP",ST.esp and "ON" or "OFF")
+end,"esp"))
+table.insert(allToggles,tog(tPl,"Invisible",function() return ST.invisible end,function()
+    ST.invisible=not ST.invisible
+    ntf("Invisible",ST.invisible and "ON" or "OFF")
+end,"invisible"))
+-- Axynth Reborn Menu - PART 3
+-- Exploit tab, Settings tab, keybinds, init
 
-    notify("Axynth Reborn", "Loaded. RightShift to toggle menu.", 5)
+-- EXPLOIT TAB
+local tEx=tF["exploit"]
+lbl(tEx,">> ANTI-BAN")
+btn(tEx,"Install Anticheat Bypass", function()
+    pcall(function()
+        local ok, mt = pcall(getrawmetatable, game)
+        if ok then
+            pcall(XS, mt, false)
+            local oldNC = rawget(mt, "__namecall")
+            local h = function(self, ...)
+                local method = (type(XN)=="function") and XN() or ""
+                local args = {...}
+                if method == "FireServer" or method == "InvokeServer" then
+                    if type(self) == "Instance" and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")) then
+                        local name = self.Name
+                        if isBlocked(name) and not isWhitelisted(name) then
+                            return nil
+                        end
+                    end
+                end
+                return oldNC(self, unpack(args))
+            end
+            if XC then h = XC(h) end
+            pcall(function() rawset(mt, "__namecall", h) end)
+            ntf("Axynth","Anticheat bypass installed",4)
+        end
+    end)
+end,"bypass")
+sep(tEx)
+lbl(tEx,">> REMOTE TOOLS")
+btn(tEx,"Spy Test", function()
+    local b1=ST._ncAny or 0
+    local b2=ST._ncAll or 0
+    pcall(function()
+        local r=Instance.new("RemoteEvent")
+        r.Name="AxProbe"
+        r:FireServer("axprobe",math.floor(tick()))
+    end)
+    ntf("Spy","Probe: any "..b1.."->"..(ST._ncAny or 0).." | nc "..b2.."->"..(ST._ncAll or 0),8)
+end,"spytest")
+
+-- SETTINGS TAB
+local tSe=tF["set"]
+lbl(tSe,">> THEME")
+btn(tSe,"Dark Purple",function()
+    TH.p=Color3.fromRGB(18,18,32)
+    TH.s=Color3.fromRGB(24,24,44)
+    TH.b=Color3.fromRGB(35,35,60)
+    TH.bh=Color3.fromRGB(55,55,85)
+    TH.a=Color3.fromRGB(120,120,255)
+    MF.BackgroundColor3=TH.p
+end,"thpurple")
+btn(tSe,"Dark Red",function()
+    TH.p=Color3.fromRGB(28,12,12)
+    TH.s=Color3.fromRGB(38,16,16)
+    TH.b=Color3.fromRGB(55,25,25)
+    TH.bh=Color3.fromRGB(75,35,35)
+    TH.a=Color3.fromRGB(255,80,80)
+    MF.BackgroundColor3=TH.p
+end,"thred")
+sep(tSe)
+lbl(tSe,">> CONFIG")
+btn(tSe,"Save Config",function()
+    pcall(function()
+        local cfg={kb={},kbm={}}
+        for id,key in pairs(KB) do cfg.kb[id]=tostring(key) end
+        for id,m in pairs(KBMode) do cfg.kbm[id]=m end
+        writefile("AxynthConfig.json",game:GetService("HttpService"):JSONEncode(cfg))
+        ntf("Config","Saved to AxynthConfig.json!")
+    end)
+end,"savecfg")
+btn(tSe,"Load Config",function()
+    pcall(function()
+        if readfile then
+            local raw=readfile("AxynthConfig.json")
+            if raw then
+                local cfg=game:GetService("HttpService"):JSONDecode(raw)
+                if cfg.kb then
+                    for id,str in pairs(cfg.kb) do
+                        local kcn=str:match("Enum%.KeyCode%.(.+)")
+                        if kcn and Enum.KeyCode[kcn] then KB[id]=Enum.KeyCode[kcn] end
+                    end
+                end
+                if cfg.kbm then
+                    for id,m in pairs(cfg.kbm) do KBMode[id]=m end
+                end
+                ntf("Config","Loaded!")
+            end
+        end
+    end)
+end,"loadcfg")
+
+-- Keybind display helper
+local function getKeyDisplay(key)
+    if not key then return "NONE" end
+    local s=tostring(key)
+    s=s:gsub("Enum.KeyCode%.","")
+    s=s:gsub("Enum.UserInputType%.MouseButton2","RMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton1","LMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton3","MMB")
+    s=s:gsub("Enum.UserInputType%.","")
+    return s
+end
+local function refreshKBBtns()
+    for id,kb in pairs(kbBtns) do
+        if kb and kb.Parent then
+            kb.Text=getKeyDisplay(KB[id])
+            kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
+        end
+    end
 end
 
-installBypass()
-task.delay(1, buildMenu)
-print("[Axynth][Reborn] Loaded in " .. string.format("%.2f", tick() - _t0) .. "s")
+-- Input handling
+U.InputBegan:Connect(function(inp,gpe)
+    if gpe then return end
+    if waitingForKey then
+        local wid=waitingForKey
+        if inp.KeyCode==Enum.KeyCode.Backspace or inp.KeyCode==Enum.KeyCode.Delete then
+            KB[wid]=nil
+            waitingForKey=nil
+            ntf("Keybind","Keybind cleared!")
+        else
+            local key=inp.KeyCode~=Enum.KeyCode.Unknown and inp.KeyCode or inp.UserInputType
+            KB[wid]=key
+            waitingForKey=nil
+            ntf("Keybind","Key assigned!")
+        end
+        refreshKBBtns()
+        for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
+        return
+    end
+    for id,key in pairs(KB) do
+        if key and (inp.KeyCode==key or inp.UserInputType==key) then
+            if KBMode[id]=="hold" then
+                if not KBActive[id] then
+                    KBActive[id]=true
+                    if id=="fly" then ST.fly=true ST.godmodeLoop=true syncServerGod()
+                    elseif id=="noclip" then ST.noclip=true
+                    elseif id=="freecam" then setFreeCam(true)
+                    elseif id=="esp" then ST.esp=true
+                    elseif id=="night" then setNight(true)
+                    elseif id=="bright" then ST.bright=true if not ST.savedLighting then ST.savedLighting={Brightness=L.Brightness,GlobalShadows=L.GlobalShadows,FogEnd=L.FogEnd,Ambient=L.Ambient,OutdoorAmbient=L.OutdoorAmbient,ClockTime=L.ClockTime} end
+                    elseif id=="nofog" then setNoFog(true)
+                    elseif id=="aimbot" then ST.aimKeyHeld=true
+                    elseif id=="aimhold" then ST.aimKeyHeld=true
+                    elseif id=="showfov" then ST.showFOV=true
+                    elseif id=="aimwc" then ST.aimWallCheck=true
+                    elseif id=="infjump" then ST.infJump=true ST.godmodeLoop=true syncServerGod()
+                    elseif id=="godloop" then ST.godmodeLoop=true applyGodLocal() bindGodHC() syncServerGod()
+                    elseif id=="spheres" then ST.spheresOn=true
+                    elseif id=="tracer" then ST.shotTracer=true
+                    elseif id=="autosteal" then ST.autoSteal=true
+                    elseif id=="speedhard" then ST.speedHard=true ST.speedPreset=math.max(ST.speedPreset,50)
+                    elseif id=="infstam" then ST.infStamina=true
+                    elseif id=="magbul" then ST.magicBullet=true
+                    elseif id=="weapdmg" then ST.weaponDmgOn=true
+                    elseif id=="spinner" then ST.spinner=true
+                    elseif id=="autoclick" then ST.autoClicker=true
+                    elseif id=="macetp" then ST.maceTP=true
+                    elseif id=="vehspeed" then ST.vehicleSpeedOn=true
+                    elseif id=="arraylist" then ST.arrayList=true
+                    elseif id=="invisible" then ST.invisible=true applyInvisible() fireInvisRemotes(true)
+                    elseif id=="clicktp" then ST.clickTP=true
+                    end
+                    for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
+                end
+            else
+                if id=="fly" then ST.fly=not ST.fly if ST.fly then ST.godmodeLoop=true syncServerGod() end if not ST.fly and LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.PlatformStand=false end end
+                elseif id=="noclip" then ST.noclip=not ST.noclip
+                elseif id=="freecam" then setFreeCam(not ST.freeCam)
+                elseif id=="clicktp" then ST.clickTP=not ST.clickTP if ST.clickTP then if not ST.cursorTPPreview then local p=Instance.new("Part") p.Name="AxCTPPreview" p.Size=Vector3.new(3,0.2,3) p.Anchored=true p.CanCollide=false p.Material=Enum.Material.Neon p.Color=Color3.fromRGB(255,0,0) p.Transparency=0.5 p.Parent=W ST.cursorTPPreview=p end else if ST.cursorTPPreview then ST.cursorTPPreview:Destroy() ST.cursorTPPreview=nil end end
+                elseif id=="esp" then ST.esp=not ST.esp if ST.esp then for _,pp in pairs(P:GetPlayers()) do if pp~=LP and pp.Character and not pp.Character:FindFirstChild("AxESP") then local hl=Instance.new("Highlight") hl.Name="AxESP" hl.FillColor=CFG.ESPColor hl.FillTransparency=CFG.ESPFillAlpha hl.OutlineColor=Color3.new(1,1,1) hl.OutlineTransparency=0 hl.Parent=pp.Character ST.espList[pp.UserId]=hl end end else for uid,hl in pairs(ST.espList) do if hl and hl.Parent then hl:Destroy() end ST.espList[uid]=nil end end
+                elseif id=="night" then setNight(not ST.night)
+                elseif id=="bright" then ST.bright=not ST.bright if ST.bright and not ST.savedLighting then ST.savedLighting={Brightness=L.Brightness,GlobalShadows=L.GlobalShadows,FogEnd=L.FogEnd,Ambient=L.Ambient,OutdoorAmbient=L.OutdoorAmbient,ClockTime=L.ClockTime} elseif not ST.bright and ST.savedLighting then pcall(function() L.Brightness=ST.savedLighting.Brightness L.GlobalShadows=ST.savedLighting.GlobalShadows L.FogEnd=ST.savedLighting.FogEnd L.Ambient=ST.savedLighting.Ambient L.OutdoorAmbient=ST.savedLighting.OutdoorAmbient L.ClockTime=ST.savedLighting.ClockTime end) ST.savedLighting=nil end
+                elseif id=="nofog" then setNoFog(not ST.nofog)
+                elseif id=="aimbot" then if ST.aimHoldKey then ST.aimKeyHeld=true else ST.aimEnabled=not ST.aimEnabled if ST.aimEnabled then ntf("Aimbot","ON") else ntf("Aimbot","OFF") end end
+                elseif id=="aimhold" then if KBMode.aimhold=="toggle" then ST.aimKeyHeld=not ST.aimKeyHeld else ST.aimKeyHeld=true end
+                elseif id=="showfov" then ST.showFOV=not ST.showFOV
+                elseif id=="aimwc" then ST.aimWallCheck=not ST.aimWallCheck
+                elseif id=="infjump" then ST.infJump=not ST.infJump if ST.infJump then ST.godmodeLoop=true syncServerGod() ntf("InfJump","ON - Space + Godmode forced") end
+                elseif id=="godloop" then ST.godmodeLoop=not ST.godmodeLoop if ST.godmodeLoop then applyGodLocal() bindGodHC() else if ST._godHC then pcall(function() ST._godHC:Disconnect() end) ST._godHC=nil end clearGodLocal() end syncServerGod()
+                elseif id=="spheres" then ST.spheresOn=not ST.spheresOn if ST.spheresOn then ntf("Spheres","ON") else ntf("Spheres","OFF") end
+                elseif id=="tracer" then ST.shotTracer=not ST.shotTracer if ST.shotTracer then ntf("Tracer","ON") else ntf("Tracer","OFF") end
+                elseif id=="autosteal" then ST.autoSteal=not ST.autoSteal if ST.autoSteal then ntf("Steal","Loop ON") else ntf("Steal","Loop OFF") end
+                elseif id=="speedhard" then ST.speedHard=not ST.speedHard ST.speedPreset=ST.speedHard and math.max(ST.speedPreset,50) or 0 pcall(function() if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.WalkSpeed=ST.speedHard and 50 or 16 end end end)
+                elseif id=="infstam" then ST.infStamina=not ST.infStamina
+                elseif id=="magbul" then ST.magicBullet=not ST.magicBullet
+                elseif id=="weapdmg" then ST.weaponDmgOn=not ST.weaponDmgOn if ST.weaponDmgOn then ntf("WeaponDmg","ON") else ntf("WeaponDmg","OFF") end
+                elseif id=="spinner" then ST.spinner=not ST.spinner if not ST.spinner and LP.Character then for _,v in pairs(LP.Character:GetDescendants()) do if v:IsA("BodyAngularVelocity") and v.Name:find("AxSpin") then v:Destroy() end end end
+                elseif id=="autoclick" then ST.autoClicker=not ST.autoClicker
+                elseif id=="macetp" then ST.maceTP=not ST.maceTP
+                elseif id=="vehspeed" then ST.vehicleSpeedOn=not ST.vehicleSpeedOn if not ST.vehicleSpeedOn then pcall(function() if ST._vehOrig and LP.Character then local hum=LP.Character:FindFirstChildOfClass("Humanoid") if hum and hum.Seated and hum.SeatPart and ST._vehOrig[hum.SeatPart] then hum.SeatPart.MaxSpeed=ST._vehOrig[hum.SeatPart] end end end) end
+                elseif id=="arraylist" then ST.arrayList=not ST.arrayList
+                elseif id=="invisible" then ST.invisible=not ST.invisible if ST.invisible then applyInvisible() fireInvisRemotes(true) else fireInvisRemotes(false) end
+                end
+            end
+            for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
+        end
+    end
+    if inp.KeyCode==Enum.KeyCode.RightShift then
+        pcall(function()
+            for _,root in pairs({MF,ST.spySG}) do
+                if root then
+                    for _,g in pairs(root:GetDescendants()) do
+                        if g:IsA("TextBox") then pcall(function() g:ReleaseFocus() end) end
+                        pcall(function() if g:IsA("GuiButton") and g.Selected then g.Selected=false end end)
+                    end
+                end
+            end
+            pcall(function() U.SelectedObject=nil end)
+            pcall(function() local GS=game:GetService("GuiService") if GS.SelectedObject then GS.SelectedObject=nil end end)
+        end)
+        waitingForKey=nil
+        pcall(function() refreshKBBtns() end)
+        ST.menuOpen=not ST.menuOpen
+        if ST.menuOpen then
+            MF.Visible=true
+            MF.BackgroundTransparency=1
+            MF.Size=UDim2.new(0,520,0,420)
+            tw(MF,{BackgroundTransparency=0.02,Size=UDim2.new(0,520,0,480),Position=UDim2.new(0.5,-260,0.5,-240)},0.35)
+        else
+            tw(MF,{Position=UDim2.new(0.5,-260,0.5,-280),BackgroundTransparency=1,Size=UDim2.new(0,520,0,420)},0.25)
+            wait(0.25)
+            MF.Visible=false
+            MF.Position=UDim2.new(0.5,-260,0.5,-240)
+            MF.Size=UDim2.new(0,520,0,480)
+            MF.BackgroundTransparency=0.02
+            if pDropdown then pcall(function() pDropdown:Destroy() end) pDropdown=nil pDropOpen=false end
+            if aimDropList then pcall(function() aimDropList:Destroy() end) aimDropList=nil aimDropOpen=false end
+        end
+    end
+end)
+U.InputEnded:Connect(function(inp)
+    if KB.aimhold and (inp.KeyCode==KB.aimhold or inp.UserInputType==KB.aimhold) then
+        if KBMode.aimhold~="toggle" then ST.aimKeyHeld=false end
+    end
+    if ST.aimHoldKey and KB.aimbot and (inp.KeyCode==KB.aimbot or inp.UserInputType==KB.aimbot) then
+        if KBMode.aimbot~="toggle" then ST.aimKeyHeld=false end
+    end
+    if ST.aimHoldKey and KB.aimhold and (inp.KeyCode==KB.aimhold or inp.UserInputType==KB.aimhold) then
+        if KBMode.aimhold~="toggle" then ST.aimKeyHeld=false end
+    end
+    for id,act in pairs(KBActive) do
+        if act then
+            local key=KB[id]
+            if key and (inp.KeyCode==key or inp.UserInputType==key) then
+                KBActive[id]=nil
+                if id=="fly" then ST.fly=false if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.PlatformStand=false end end
+                elseif id=="noclip" then ST.noclip=false
+                elseif id=="freecam" then setFreeCam(false)
+                elseif id=="esp" then ST.esp=false
+                elseif id=="night" then setNight(false)
+                elseif id=="bright" then ST.bright=false if ST.savedLighting then pcall(function() L.Brightness=ST.savedLighting.Brightness L.GlobalShadows=ST.savedLighting.GlobalShadows L.FogEnd=ST.savedLighting.FogEnd L.Ambient=ST.savedLighting.Ambient L.OutdoorAmbient=ST.savedLighting.OutdoorAmbient L.ClockTime=ST.savedLighting.ClockTime end) ST.savedLighting=nil end
+                elseif id=="nofog" then setNoFog(false)
+                elseif id=="aimbot" then ST.aimKeyHeld=false
+                elseif id=="aimhold" then ST.aimKeyHeld=false
+                elseif id=="showfov" then ST.showFOV=false if ST.aimFOVGui then ST.aimFOVGui:Destroy() ST.aimFOVGui=nil end
+                elseif id=="aimwc" then ST.aimWallCheck=false
+                elseif id=="infjump" then ST.infJump=false
+                elseif id=="godloop" then ST.godmodeLoop=false if ST._godHC then pcall(function() ST._godHC:Disconnect() end) ST._godHC=nil end clearGodLocal() syncServerGod()
+                elseif id=="spheres" then ST.spheresOn=false
+                elseif id=="tracer" then ST.shotTracer=false
+                elseif id=="autosteal" then ST.autoSteal=false
+                elseif id=="speedhard" then ST.speedHard=false ST.speedPreset=0 pcall(function() if LP.Character then local h=LP.Character:FindFirstChildOfClass("Humanoid") if h then h.WalkSpeed=16 end end end)
+                elseif id=="infstam" then ST.infStamina=false
+                elseif id=="magbul" then ST.magicBullet=false
+                elseif id=="weapdmg" then ST.weaponDmgOn=false
+                elseif id=="spinner" then ST.spinner=false if LP.Character then for _,v in pairs(LP.Character:GetDescendants()) do if v:IsA("BodyAngularVelocity") and v.Name:find("AxSpin") then v:Destroy() end end end
+                elseif id=="autoclick" then ST.autoClicker=false
+                elseif id=="macetp" then ST.maceTP=false
+                elseif id=="vehspeed" then ST.vehicleSpeedOn=false pcall(function() if ST._vehOrig and LP.Character then local hum=LP.Character:FindFirstChildOfClass("Humanoid") if hum and hum.Seated and hum.SeatPart and ST._vehOrig[hum.SeatPart] then hum.SeatPart.MaxSpeed=ST._vehOrig[hum.SeatPart] end end end) end
+                elseif id=="arraylist" then ST.arrayList=false
+                elseif id=="invisible" then ST.invisible=false fireInvisRemotes(false)
+                elseif id=="clicktp" then ST.clickTP=false if ST.cursorTPPreview then ST.cursorTPPreview:Destroy() ST.cursorTPPreview=nil end
+                end
+                for _,t in pairs(allToggles) do if togUpdates[t] then togUpdates[t]() end end
+            end
+        end
+    end
+    if ST.aimHoldKey and KB.aimbot and (inp.KeyCode==KB.aimbot or inp.UserInputType==KB.aimbot) and KBMode.aimbot~="toggle" then ST.aimKeyHeld=false end
+end)
+
+-- Init
+task.spawn(function()
+    pcall(function()
+        local ok, mt = pcall(getrawmetatable, game)
+        if ok then
+            pcall(XS, mt, false)
+            local oldNC = rawget(mt, "__namecall")
+            local h = function(self, ...)
+                local method = (type(XN)=="function") and XN() or ""
+                local args = {...}
+                if method == "FireServer" or method == "InvokeServer" then
+                    if type(self) == "Instance" and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")) then
+                        local name = self.Name
+                        if isBlocked(name) and not isWhitelisted(name) then
+                            return nil
+                        end
+                    end
+                end
+                return oldNC(self, unpack(args))
+            end
+            if XC then h = XC(h) end
+            pcall(function() rawset(mt, "__namecall", h) end)
+            ntf("Axynth","Anticheat bypass installed",4)
+        end
+    end)
+end)
+
+task.delay(1,function()
+    ntf("Axynth Reborn","Loaded! Press RightShift to open menu.",5)
+    print("[Axynth][Reborn] Loaded in "..string.format("%.2f",tick()-_t0).."s")
+end)
