@@ -1,8 +1,9 @@
 -- Axynth Reborn Menu - PART 1
--- Based on message1.txt structure, fixed and improved
--- Paste Part 1, then Part 2, then Part 3 into ONE file: menu.lua
+-- Based on message1.txt, significantly improved
+-- Paste Part 1, then Part 2... into ONE file: menu.lua
+-- Upload to gp121234/Axynth-roblox main branch, run main.lua in Xeno, press RightShift
 
-print("[Axynth] Loading... build=fx97")
+print("[Axynth] Loading... build=fx98")
 local _t0=tick()
 
 -- Services (original style)
@@ -48,7 +49,7 @@ local function ntf(t,x,d)
     pcall(function() S:SetCore("SendNotification",{Title=t,Text=x,Duration=d or 3}) end)
 end
 
--- Anti-ban keywords + whitelist
+-- Anti-ban keywords + whitelist (your spawn/money remotes whitelisted)
 local blockedKeywords={"anticheat","anti","cheat","detect","ban","kick","report","flag","log","trace","monitor","watch","scan","validate","verify","check","suspicious","abnormal","illegal","unauthorized","modified","exploit","hack","teleport","speed","noclip","fly","cheatdetected","serverintegrity","integritycheck","remotespy","remoteblock","remotecheck","adminremote","admin"}
 local whitelistRemotes={
     ["HDAdminHDClient.Signals.RequestCommand"]=true,
@@ -91,7 +92,7 @@ local function isBlocked(name)
     return false
 end
 
--- grFire (rate limited, legitimate-looking)
+-- grFire: rate-limited FireServer/InvokeServer so spawns look legitimate
 local function grFire(r, args, rateKey)
     if not r then return false end
     local rk = rateKey or "gr"
@@ -131,13 +132,24 @@ findRemote = function(name)
     return nil
 end
 
--- State
+-- State table (all features)
 local ST={
+    menuOpen=false,
+    fly=false, noclip=false, clickTP=false, esp=false, spectating=nil, selectedPlayer=nil,
+    flySpeed=50, night=false, bright=false, noFog=false, invisible=false, espList={},
+    spinner=false, autoClicker=false, infJump=false, savedCollide={}, flyBypass=true,
+    godmodeLoop=false, spheresOn=false, speedHard=false, vehicleSpeedOn=false, maceTP=false,
+    infStamina=false, magicBullet=false, weaponDmgOn=false, weaponDmg=30, weaponDmgMult=1,
+    cursorTPPreview=nil, waypoints={}, botRecord=false, botPlay=false, botLoop=false,
+    botFrames={}, botStart=0, arrayList=false, markerObj=nil, savedLighting=nil,
+    savedGravity=196.2, spinnerSpeed=25, remoteSpyOn=false, remoteSpyPaused=false,
+    remoteSpyLog={}, spySG=nil, aimEnabled=false, aimFOV=250, aimMaxDist=350,
+    aimMode="silent", aimTargetPart="Head", aimTeamCheck=false, aimHoldKey=false,
+    aimKeyHeld=false, aimFOVGui=nil, aimTarget=nil, showFOV=false, aimWallCheck=false,
+    vehBoost=80, vehApplyT=0, spectateOverhead=false, ovhOff=Vector3.new(0,25,0),
+    ovhYaw=0, ovhPitch=-1.4, ovhInit=false, speedPreset=0, jumpPreset=0,
+    shotTracer=false, dmgPop=true, carGod=false, infFuel=false, noBrake=false,
     selectedCar="GT3-R", selectedMoneyMethod="ATM",
-    carGod=false, infFuel=false, noBrake=false,
-    fly=false, noclip=false, esp=false, godmodeLoop=false,
-    infJump=false, invisible=false, clickTP=false,
-    speedPreset=0, jumpPreset=0,
     blockedLog={},
     carList={
         "GT3-R","F500","Countach 5000 QV","Civic Coupe","Qashqai","S2000","Ranger Raptor","X5",
@@ -151,6 +163,7 @@ local ST={
 }
 ST._fuelConn=nil
 ST._cargodConn=nil
+ST._ncAny=0 ST._ncAll=0 ST._ncBlk=0 ST._ncLog=0 ST._ncErr=0 ST._ncFF=0 ST._ncExp=0
 
 -- Vehicle helpers
 local function getLocalVehicle()
@@ -218,7 +231,7 @@ local function setCarNoBrake(state)
     end)
 end
 
--- Spawn car (multiple patterns)
+-- Spawn car (multiple patterns for server acceptance)
 function ST.spawnCar(carName)
     carName=carName or ST.selectedCar
     local dealer=findRemote("Cars.CarDealer")
@@ -341,7 +354,7 @@ function ST.toggleNoBrake(state)
     ntf("Axynth",state and "No Brake ON" or "No Brake OFF",3)
 end
 
--- Remote Inspector
+-- Remote Inspector (capture real remote args)
 local function openRemoteInspector()
     local screen=Instance.new("ScreenGui")
     screen.Name="AxInspector"
@@ -450,9 +463,902 @@ local function openRemoteInspector()
 end
 
 -- Axynth Reborn Menu - PART 2
--- Paste after Part 1. UI helpers, GUI frame, tabs, Home/World/Player tabs.
+-- Anti-ban hook system (from message1.txt, improved)
+-- Paste after Part 1.
 
--- Theme
+-- // ANTI-BAN SYSTEM v9 SAFE - single guarded namecall only
+local hookLog={}
+local _frameCount=0
+
+local function axSpyHUD()
+    if HOOK_OK==false then
+        local pf=ST._spyPTL
+        if pf and pf.Parent then
+            pf.TextSize=10
+            local disp=string.gsub(tostring(HOOK_ERR or "?"),"^.-loadstring[:%.][%d]+[:%.]%d+:%s*","")
+            pf.Text="HOOK FAILED: "..string.sub(disp,1,64)
+            pf.TextColor3=Color3.fromRGB(255,80,80)
+        end
+        return
+    end
+    if not ST.remoteSpyOn then return end
+    local now=tick()
+    if now-(ST._spyHUDT or 0)<0.4 then return end
+    ST._spyHUDT=now
+    local p=ST._spyPTL
+    if p and p.Parent then
+        local e=ST._ncErr or 0
+        p.TextSize=10
+        p.Text="any:"..(ST._ncAny or 0).." nc:"..(ST._ncAll or 0).." blk:"..(ST._ncBlk or 0).." log:"..(ST._ncLog or 0)..(e>0 and (" err:"..e) or "")
+    end
+end
+
+-- // Raycast magic bullet + remote blocking hook body
+local hookBody=function(method,orig,self,...)
+    local args = {...}
+    ST._ncAny=(ST._ncAny or 0)+1
+    if axSpyHUD then pcall(axSpyHUD) end
+    if method=="" and typeof(self)=="Instance" then
+        if self:IsA("Workspace") or self:IsA("BasePart") then method="Raycast"
+        elseif self:IsA("RemoteEvent") or self:IsA("UnreliableRemoteEvent") then method="FireServer"
+        elseif self:IsA("RemoteFunction") then method="InvokeServer" end
+    end
+    local ok, res = pcall(function()
+        if method=="Raycast" and ST.magicBullet and not (type(XCHK)=="function" and XCHK() or false) then
+            local rcp,dir,params=args[1],args[2],args[3]
+            if typeof(rcp)=="Vector3" and typeof(dir)=="Vector3" and params~=nil then
+                if not _G._mbParts or tick()-(_G._mbPartsT or 0)>0.5 then
+                    _G._mbPartsT=tick()
+                    local cp={}
+                    for _,ch in pairs(P:GetPlayers()) do
+                        if ch~=LP and ch.Character then
+                            for _,p2 in pairs(ch.Character:GetDescendants()) do
+                                if p2:IsA("BasePart") then table.insert(cp,p2) end
+                            end
+                        end
+                    end
+                    _G._mbParts=cp
+                end
+                local charParts=_G._mbParts
+                if charParts and #charParts>0 then
+                    local mbw=tick()
+                    if (ST._mbHWin or 0)<mbw then ST._mbHWin=mbw+1 ST._mbHits=0 end
+                    if (ST._mbHits or 0)>=8 then return orig(self,rcp,dir,params) end
+                    ST._mbHits=(ST._mbHits or 0)+1
+                    local newParams=params:Clone()
+                    newParams.FilterType=Enum.RaycastFilterType.Include
+                    newParams.FilterDescendantsInstances=charParts
+                    return orig(self,rcp,dir,newParams)
+                end
+            end
+        end
+        if (method=="FireServer" or method=="InvokeServer") and typeof(self)=="Instance" and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction") or self:IsA("UnreliableRemoteEvent")) then
+            ST._ncAll=(ST._ncAll or 0)+1
+            if ST._forceFire then
+                ST._ncFF=(ST._ncFF or 0)+1
+                if axSpyHUD then pcall(axSpyHUD) end
+                return "PASS"
+            end
+            pcall(function()
+                local fn=self:GetFullName()
+                local fl=string.lower(fn)
+                if string.find(fl,"inventory",1,true) or string.find(fl,"armory",1,true) or string.find(fl,"supermarket",1,true) or string.find(fl,"jobcenter",1,true) or string.find(fl,"changejob",1,true) or string.find(fl,"changeteam",1,true) or string.find(fl,"weaponhit",1,true) or string.find(fl,"weaponfired",1,true) or string.find(fl,"damage",1,true) or string.find(fl,"hurt",1,true) or string.find(fl,"cardealer",1,true) or string.find(fl,"vehicle",1,true) or string.find(fl,"spawncar",1,true) or string.find(fl,"shop",1,true) or string.find(fl,"store",1,true) or string.find(fl,"garage",1,true) or string.find(fl,"dealership",1,true) or string.find(fl,"cars",1,true) or string.find(fl,"job",1,true) or string.find(fl,"career",1,true) then
+                    local verb=""
+                    for i=1,#args do
+                        local a=args[i]
+                        if typeof(a)=="string" and #a<=14 and not string.find(a," ",1,true) then verb=string.lower(a) break end
+                    end
+                    local arr=ST._learnLog and ST._learnLog[fn]
+                    if not arr then
+                        ST._learnLog=ST._learnLog or {}
+                        arr={} ST._learnLog[fn]=arr
+                    end
+                    local copyargs={}
+                    for i=1,#args do
+                        local a=args[i]
+                        if typeof(a)=="table" then
+                            local c={} for k,v in pairs(a) do c[k]=v end copyargs[i]=c
+                        else copyargs[i]=a end
+                    end
+                    if axSerStr and tick()-(ST._capSerT or 0)>0.3 then
+                        ST._capSerT=tick()
+                        local line=fn.." | "..axSerStr(copyargs)
+                        if not ST._capLast or ST._capLast~=line then
+                            ST._capLast=line
+                            ST._capLines=ST._capLines or {}
+                            table.insert(ST._capLines,1,string.sub(line,1,2000))
+                            while #ST._capLines>40 do table.remove(ST._capLines) end
+                        end
+                    end
+                    local fresh=true
+                    for _,rec in ipairs(arr) do
+                        if rec.sig==verb then
+                            rec.t=tick()
+                            rec.inst=self
+                            rec.args=copyargs
+                            rec.path=fn
+                            fresh=false
+                            break
+                        end
+                    end
+                    if fresh then
+                        table.insert(arr,1,{sig=verb,t=tick(),inst=self,args=copyargs,path=fn})
+                        while #arr>6 do table.remove(arr) end
+                        ST._lsForce=true
+                    end
+                    if axSaveLearn then pcall(axSaveLearn) end
+                    if not ST._vehReplaying and (string.find(fl,"garage",1,true) or string.find(fl,"spawncar",1,true) or (string.find(fl,"cars.",1,true) and not string.find(fl,"cardealer",1,true))) then
+                        local gtw=tick()
+                        if (ST._glogW or 0)<gtw then
+                            ST._glogW=gtw+4
+                            pcall(function() ntf("GARAGE<-",string.sub(fn.." | "..axSerStr(copyargs),1,170),10) end)
+                        end
+                    end
+                    if not ST._learnNtf and (string.find(fl,"inventory",1,true) or string.find(fl,"shop",1,true)) then
+                        ST._learnNtf=true
+                        ST._learnPending=true
+                    end
+                    if not ST._learnCT and (string.find(fl,"weaponhit",1,true) or string.find(fl,"weaponfired",1,true) or string.find(fl,"damage",1,true) or string.find(fl,"hurt",1,true)) then
+                        ST._learnCT=true
+                        ST._learnCPend=true
+                    end
+                    if not ST._learnVT and (string.find(fl,"cardealer",1,true) or string.find(fl,"spawncar",1,true)) then
+                        ST._learnVT=true
+                        ST._learnVPend=true
+                    end
+                end
+            end)
+            if ST.remoteSpyOn and not ST.remoteSpyPaused then
+                local argsStr=""
+                for i=1,math.min(#args,4) do
+                    local v=args[i]
+                    if typeof(v)=="Instance" then argsStr=argsStr..v.Name.." "
+                    elseif typeof(v)=="Vector3" then argsStr=argsStr.."V3 "
+                    elseif typeof(v)=="CFrame" then argsStr=argsStr.."CF "
+                    elseif typeof(v)=="string" then argsStr=argsStr..string.sub(v,1,20).." "
+                    else argsStr=argsStr..tostring(v).." "
+                    end
+                end
+                if _G._spyAdd then _G._spyAdd(self.Name,argsStr,"F") ST._ncLog=(ST._ncLog or 0)+1 end
+                if axSpyHUD then pcall(axSpyHUD) end
+            end
+            if isBlocked(self.Name) and not isWhitelisted(self.Name) then
+                ST._ncBlk=(ST._ncBlk or 0)+1
+                if axSpyHUD then pcall(axSpyHUD) end
+                table.insert(hookLog,{time=tick(),remote=self.Name,blocked=true})
+                return "BLOCK"
+            end
+            if ST.isUsingExploit and not isWhitelisted(self.Name) then
+                ST._ncExp=(ST._ncExp or 0)+1
+                if axSpyHUD then pcall(axSpyHUD) end
+                task.delay(randomDelay(),function()
+                    pcall(function() orig(self,unpack(args)) end)
+                end)
+                return "BLOCK"
+            end
+        end
+        return "PASS"
+    end)
+    if not ok then ST._ncErr=(ST._ncErr or 0)+1 if not ST._ncErrP then ST._ncErrP=true pcall(function() print("[Axynth][NC] hook error: "..tostring(res)) end) end if axSpyHUD then pcall(axSpyHUD) end return orig(self,unpack(args)) end
+    if res=="BLOCK" then return nil end
+    if res=="PASS" then return orig(self,unpack(args)) end
+    return res
+end
+
+local hookFn=function(self,...)
+    if (ST._n1c or 0)<4 then
+        ST._n1c=(ST._n1c or 0)+1
+        local a1=select(1,...)
+        local t1=typeof(a1)
+        local v1=(t1=="string") and (":"..string.sub(a1,1,20)) or ""
+        ST._probe1=(ST._probe1 or "")..(((ST._n1c>1) and "," or "")..t1..v1)
+    end
+    return hookBody((type(XN)=="function") and XN() or "", oldNC, self, ...)
+end
+
+-- // Hook installation with fallback paths (from message1.txt)
+local path4FS=false
+local hkOk,hkErr=pcall(function()
+    local oldNC
+    task.defer(function()
+    pcall(function()
+        local extra={}
+        for _,n in ipairs({"getscripts","getrunningscripts","getloadedmodules","getscriptbytecode","getscriptclosure","getscriptfunction","getscripthash","setscriptbytecode","saveinstance","require","getinstances","getconnections","getrawmetatable","setreadonly","hookmetamethod","getnamecallmethod","hookfunction","writefile","readfile","makefolder","listfiles","getcustomasset","decompile","islclosure","iscclosure","checkcaller","getgc","getreg","getsenv","getcallbackvalue","gethiddenproperty","sethiddenproperty","queue_on_teleport","request","gethui","setclipboard","identifyexecutor","firesignal"}) do
+            extra[#extra+1]=n.."="..type(xnapi(n))
+        end
+        ST._probe="T2["..string.sub(table.concat(extra,","),1,1000).."]"
+        local fgs=xnapi("getscripts")
+        local okL,L=pcall(fgs)
+        if not (okL and type(L)=="table") then
+            ST._probe=ST._probe.."|L="..((okL and type(L)) or string.sub(tostring(L),1,40))
+            return
+        end
+        ST._probe=ST._probe.."|n="..#L
+        local nkw={"inventory","shop","market","store","buy","sell","spawn","give","item","weapon","drug","atm","bank","car","vehicle","job","crate","drop","tool","box"}
+        local tC=tick()
+        local score={}
+        local pool={}
+        local phits={}
+        local clis={}
+        local paths={}
+        local skipped=0
+        for i=1,#L do
+            if i%80==0 then task.wait() end
+            local sc=L[i]
+            local okp,fnm=pcall(function() return sc:GetFullName() end)
+            fnm=okp and fnm or "?"
+            paths[i]=fnm
+            if string.sub(fnm,1,16)=="MaterialService." then
+                skipped=skipped+1
+            else
+                local fl=tostring(sc.Name):lower()
+                local pl=tostring(sc.Parent and sc.Parent.Name):lower()
+                local sc2=0
+                local nameHit=false
+                for _,k in ipairs(nkw) do
+                    if fl:find(k,1,true) then
+                        sc2=sc2+3
+                        nameHit=true
+                        break
+                    end
+                end
+                local pHit=false
+                for _,k in ipairs(nkw) do
+                    if pl:find(k,1,true) then
+                        sc2=sc2+2
+                        pHit=true
+                        break
+                    end
+                end
+                if fl:find("shop",1,true) or fl:find("invent",1,true) or fl:find("spawn",1,true) or fl:find("give",1,true) then
+                    sc2=sc2+2
+                end
+                local okA,anc=pcall(function()
+                    local a2=sc:FindFirstAncestorOfClass("PlayerScripts")
+                    if not a2 then a2=sc:FindFirstAncestorOfClass("PlayerGui") end
+                    return a2
+                end)
+                if okA and anc then
+                    sc2=sc2+2
+                    clis[#clis+1]=i
+                end
+                score[i]=sc2
+                if pHit then phits[#phits+1]=i end
+                if nameHit or pHit or sc2>=2 then pool[#pool+1]=i end
+            end
+        end
+        ST._probe=ST._probe..string.format("|tp=%.1f pool=%d ms=%d cli=%d",tick()-tC,#pool,skipped,#clis)
+        local tR=tick()
+        local gi=xnapi("getinstances")
+        if type(gi)=="function" then
+            local okR,insts=pcall(gi)
+            if okR and type(insts)=="table" then
+                local rems={}
+                local plN=0
+                local msN=0
+                local cjN=0
+                local hdN=0
+                local ii2=0
+                for _,inst in pairs(insts) do
+                    ii2=ii2+1
+                    if ii2%250==0 then task.wait() end
+                    local cn=inst.ClassName
+                    if cn=="RemoteEvent" or cn=="RemoteFunction" or cn=="UnreliableRemoteEvent" then
+                        local ok2r,fnm=pcall(function() return inst:GetFullName() end)
+                        fnm=ok2r and fnm or "?"
+                        if string.sub(fnm,1,16)=="MaterialService." then
+                            msN=msN+1
+                        elseif string.sub(fnm,1,8)=="Players." then
+                            plN=plN+1
+                        elseif fnm:find(".Cars.Cars.",1,true) then
+                            cjN=cjN+1
+                        elseif fnm:find("HDAdminHDClient.Signals.",1,true) then
+                            hdN=hdN+1
+                        else
+                            if string.sub(fnm,1,18)=="ReplicatedStorage." then
+                                fnm=string.sub(fnm,19)
+                            end
+                            rems[#rems+1]=string.sub(fnm,1,74)
+                        end
+                    end
+                end
+                table.sort(rems)
+                local rkw={"shop","invent","spawn","super","weapon","team","job","sell","buy","market","store","drug","food","give","drop","crate","item","garage","mafia","armory","claim","fuel","vehicle","atm","bank"}
+                local kwr={}
+                for _,e in ipairs(rems) do
+                    local le=e:lower()
+                    local hit=false
+                    for _,k in ipairs(rkw) do
+                        if le:find(k,1,true) then
+                            hit=true
+                            break
+                        end
+                    end
+                    if hit then
+                        kwr[#kwr+1]=e
+                    end
+                end
+                ST._probe=ST._probe..string.format("|tr=%.1f rems=%d(ms%d,pl%d,cj%d,hd%d):",tick()-tR,#rems+msN+plN+cjN+hdN,msN,plN,cjN,hdN).."K:"..string.sub(table.concat(kwr,";"),1,750)
+            else
+                ST._probe=ST._probe.."|rems="..((okR and type(insts)) or "e")
+            end
+        end
+        -- ... (hook installation continues in Part 3 with p0/p1/pHI fallbacks)
+        ST._probe=ST._probe.."|hook-phase1-done"
+    end)
+    end)
+    
+    -- p0: debug.getrawmetatable/rawset __namecall
+    local p0ok,p0err=pcall(function()
+        ST._probe=(ST._probe or "").."|dbg=nogm"
+        local cands={}
+        local function addc(nm,v) if type(v)=="function" then cands[#cands+1]={nm,v} end end
+        if type(debug)=="table" then
+            addc("dgm",debug.getmetatable)
+            addc("dgrm",debug.getrawmetatable)
+        end
+        local okg,g=pcall(getgenv)
+        if okg and type(g)=="table" then
+            addc("g.grm",g.getrawmetatable)
+            if type(g.debug)=="table" then addc("g.dbg.gm",g.debug.getmetatable) end
+            local ksg={}
+            for k in pairs(g) do if type(k)=="string" then ksg[#ksg+1]=k end end
+            table.sort(ksg)
+            ST._probe=ST._probe.."|genv=full"
+        end
+        local XT=xnapi("Xeno") or xnapi("xeno")
+        if type(XT)=="table" then
+            if type(XT.debug)=="table" then addc("X.dbg.gm",XT.debug.getmetatable) end
+            addc("X.grm",XT.getrawmetatable)
+            local ksk={}
+            for k in pairs(XT) do ksk[#ksk+1]=tostring(k) end
+            table.sort(ksk)
+            ST._probe=ST._probe.."|X=full"
+        end
+        addc("xn.grm",xnapi("getrawmetatable"))
+        ST._probe=ST._probe.."|cand="..#cands
+        local mt=nil
+        local usedC="none"
+        for _,cd in ipairs(cands) do
+            local okM,mT=pcall(cd[2],game)
+            ST._probe=ST._probe..","..cd[1].."="..((okM and type(mT)) or "err")
+            if okM and type(mT)=="table" and type(rawget(mT,"__namecall"))=="function" then
+                mt=mT
+                usedC=cd[1]
+                break
+            end
+        end
+        if not mt then
+            local okr,reg=pcall(getreg)
+            local rdesc=(not okr) and "err" or type(reg)
+            if okr and type(reg)=="table" then
+                local found=nil
+                local cnt=0
+                for _,v in pairs(reg) do
+                    cnt=cnt+1
+                    if type(v)=="table" and type(rawget(v,"__namecall"))=="function" then
+                        found=v
+                        break
+                    end
+                    if cnt>=40000 then break end
+                end
+                if found then
+                    mt=found
+                    usedC="reg"
+                end
+                rdesc=rdesc.."/"..cnt..(mt and "+NC" or "")
+            end
+            ST._probe=ST._probe.."|reg="..rdesc
+        end
+        if not mt then error("no-mt",0) end
+        ST._probe=ST._probe.."|USE:"..usedC
+        if type(XS)=="function" then pcall(XS,mt,false) end
+        local old=rawget(mt,"__namecall")
+        local h=hookFn
+        if type(XC)=="function" then h=XC(hookFn) end
+        local okW,errW=pcall(function() rawset(mt,"__namecall",h) end)
+        if not okW then error("write:"..string.sub(tostring(errW),1,70),0) end
+        oldNC=old
+        local v0=ST._ncAny or 0
+        local ferr=nil
+        local okF=pcall(function()
+            local r=Instance.new("RemoteEvent") r.Name="AxMtProbe"
+            r:FireServer("mtprobe")
+        end)
+        if not okF then ferr="fire-error" end
+        if (ST._ncAny or 0)>v0 and ferr==nil then
+            ST._probe=ST._probe.."|HIT"
+            return
+        end
+        pcall(function() rawset(mt,"__namecall",old) end)
+        if type(XS)=="function" then pcall(XS,mt,true) end
+        error("no-hit nc="..tostring(ST._ncAny or 0).."/"..v0.." ferr="..tostring(ferr),0)
+    end)
+    if not p0ok then
+        ST._probe=(ST._probe or "?").."|P0ERR:"..string.sub(tostring(p0err),1,110)
+    end
+    local p1ok,p1err=false,"skipped"
+    if not p0ok then
+    p1ok,p1err=pcall(function()
+        if type(XM)~="function" then error("hookmetamethod is "..type(XM),0) end
+        local h=hookFn
+        if type(XC)=="function" then h=XC(hookFn) end
+        local r=XM(game,"__namecall",h)
+        if type(r)~="function" then error("hookmetamethod returned "..type(r),0) end
+        oldNC=r
+    end)
+    end
+    if not p0ok and not p1ok then
+        p1err="p0["..string.sub(tostring(p0err),1,44).."] p1["..string.sub(tostring(p1err),1,54).."]"
+    end
+    if p0ok then
+        HOOK_PATH="debug-mt rawset __namecall"
+    elseif p1ok then
+        HOOK_PATH=(type(XC)=="function") and "hookmetamethod+cclosure" or "hookmetamethod+lclosure"
+    else
+        -- pHI: hookinstance fallback (from message1.txt)
+        local pHIok,pHIerr=false,"dead(inst-swap,no-cb)"
+        local pHIdone=true
+        local _skipHI=true
+        if not _skipHI then
+        task.spawn(function()
+            pHIok,pHIerr=pcall(function()
+                local HI=xnapi("hookinstance") or xnapi("hook_instance")
+                if type(HI)~="function" then error("hookinstance is "..type(HI),0) end
+                ST._hiShape=nil
+                local dA=Instance.new("RemoteEvent")
+                local origA=dA.FireServer
+                if type(origA)~="function" then error("FireServer is "..type(origA),0) end
+                local function mkCb(method,orig)
+                    local w=function(self,...)
+                        if ST._hiShape==nil then
+                            local a2=select(1,...)
+                            ST._hiShape=typeof(self).."/"..typeof(a2)
+                        end
+                        return hookBody(method,orig,self,...)
+                    end
+                    if type(XC)=="function" then
+                        local o,r=pcall(XC,w)
+                        if o and type(r)=="function" then return r end
+                    end
+                    return w
+                end
+                local cbA=mkCb("FireServer",origA)
+                local tries={}
+                local hookedF={}
+                local function run(tag,...)
+                    local okR,ret=pcall(HI,...)
+                    if not okR then
+                        tries[#tries+1]=tag.."!:"..string.sub(tostring(ret),1,220)
+                        return false
+                    end
+                    ST._hiShape=nil
+                    local ferr=nil
+                    local okF,errF=pcall(function() dA:FireServer("axprobe") end)
+                    if not okF then ferr=tostring(errF) end
+                    if ST._hiShape~=nil then
+                        if ferr==nil then
+                            tries[#tries+1]=tag.." OK shape="..tostring(ST._hiShape)
+                            return true
+                        end
+                        tries[#tries+1]=tag.." hit+ERR shape="..tostring(ST._hiShape).." e="..string.sub(ferr,1,40)
+                        return false
+                    end
+                    tries[#tries+1]=tag..": ret="..type(ret)..",no-hit"
+                    return false
+                end
+                local winForm=nil
+                if run("A2",dA,cbA) then winForm="A2" end
+                if not winForm and run("B3",dA,"FireServer",cbA) then winForm="B3" end
+                if not winForm and run("Cfn",origA,cbA) then
+                    winForm="Cfn"
+                    hookedF[origA]=true
+                end
+                if not winForm and run("Dtb",dA,{cbA}) then winForm="Dtb" end
+                if not winForm then
+                    local addrT=nil
+                    local gi=xnapi("getinstanceaddress")
+                    if type(gi)=="function" then
+                        local oT,rT=pcall(gi,dA)
+                        if oT then addrT=rT end
+                    end
+                    tries[#tries+1]="addr="..type(addrT)
+                    if addrT~=nil and run("Ead",dA,addrT) then winForm="Ead" end
+                    if not winForm and run("E0",dA,0) then winForm="E0" end
+                    if not winForm and run("Enl",dA,nil) then winForm="Enl" end
+                    if not winForm then
+                        local giF=xnapi("getinstancefunctions")
+                        if type(giF)=="function" then
+                            local oF,rF=pcall(giF,dA)
+                            if not oF then
+                                tries[#tries+1]="iFnE="..string.sub(tostring(rF),1,90)
+                            elseif type(rF)=="table" then
+                                local ks,n2={},0
+                                for k,v in pairs(rF) do
+                                    n2=n2+1 ks[#ks+1]=tostring(k)..":"..type(v)
+                                    if n2>=8 then break end
+                                end
+                                tries[#tries+1]="iFn="..string.sub(table.concat(ks,","),1,160)
+                            else
+                                tries[#tries+1]="iFn="..type(rF)
+                            end
+                        end
+                        if run("Fin",dA,Instance.new("RemoteEvent")) then winForm="Fin" end
+                        if not winForm then
+                            local oL,rL=pcall(function() return HI(dA,cbA) end)
+                            if oL then
+                                ST._hiShape=nil
+                                pcall(function() dA:FireServer("axprobe") end)
+                                tries[#tries+1]="LitA2:ret="..type(rL)..((ST._hiShape~=nil) and ",HIT" or ",no-hit")
+                            else
+                                tries[#tries+1]="LitA2!:"..string.sub(tostring(rL),1,220)
+                            end
+                        end
+                    end
+                end
+                if not winForm then error("f2:"..table.concat(tries," | "),0) end
+                if string.sub(tostring(ST._hiShape),1,8)~="Instance" then
+                    error("f2:shape="..tostring(ST._hiShape).." "..table.concat(tries," | "),0)
+                end
+                local function apply(tag,target,method,fn,cb)
+                    local okH=false
+                    if tag=="A2" then okH=pcall(HI,target,cb)
+                    elseif tag=="B3" then okH=pcall(HI,target,method,cb)
+                    elseif tag=="Cfn" then
+                        if hookedF[fn] then return true end
+                        hookedF[fn]=true
+                        okH=pcall(HI,fn,cb)
+                    elseif tag=="Dtb" then okH=pcall(HI,target,{cb})
+                    elseif tag=="F3" then okH=pcall(HI,target,Instance.new("RemoteEvent"),cb)
+                    elseif tag=="Fs2" then okH=pcall(HI,target,target,cb)
+                    elseif tag=="Fg" then okH=pcall(HI,target,game,cb)
+                    elseif tag=="Fp" then okH=pcall(HI,target,LP,cb)
+                    elseif tag=="Fsw" then okH=pcall(HI,game,target,cb)
+                    end
+                    return okH
+                end
+                local dB=Instance.new("RemoteEvent")
+                local origB=dB.FireServer
+                local cbB=mkCb("FireServer",origB)
+                apply(winForm,dB,"FireServer",origB,cbB)
+                local v1=ST._ncAny or 0
+                pcall(function() dB:FireServer("axprobe") end)
+                if (ST._ncAny or 0)>v1 then
+                    local parts={winForm..":FireServer"}
+                    local dF=Instance.new("RemoteFunction")
+                    local origF=dF.InvokeServer
+                    if type(origF)=="function" then
+                        local cbF=mkCb("InvokeServer",origF)
+                        if apply(winForm,dF,"InvokeServer",origF,cbF) then parts[#parts+1]="InvokeServer" end
+                    end
+                    local dU=Instance.new("UnreliableRemoteEvent")
+                    local origU=dU.FireServer
+                    if type(origU)=="function" then
+                        local cbU=mkCb("FireServer",origU)
+                        if apply(winForm,dU,"FireServer",origU,cbU) then parts[#parts+1]="UnreliableRE" end
+                    end
+                    HOOK_PATH="hookinstance["..table.concat(parts,",").."]"
+                    return
+                end
+                local got=xnapi("getinstances")
+                local n=0
+                if type(got)=="function" then
+                    local okL,insts=pcall(got)
+                    if okL and type(insts)=="table" then
+                        for _,inst in ipairs(insts) do
+                            if n>=600 then break end
+                            if typeof(inst)=="Instance" then
+                                local cn=inst.ClassName
+                                if cn=="RemoteEvent" or cn=="UnreliableRemoteEvent" or cn=="RemoteFunction" then
+                                    local m=(cn=="RemoteFunction") and "InvokeServer" or "FireServer"
+                                    local fn=inst[m]
+                                    if type(fn)=="function" then
+                                        local cb=mkCb(m,fn)
+                                        if apply(winForm,inst,m,fn,cb) then n=n+1 end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if n>0 then
+                    HOOK_PATH="hookinstance[instance x"..n.."]"
+                    return
+                end
+                error("f2:"..table.concat(tries," | ").."; class=no inst=0",0)
+            end)
+            pHIdone=true
+        end)
+        end
+        for i=1,30 do
+            if pHIdone then break end
+            task.wait(0.1)
+        end
+        if pHIok then
+            if type(HOOK_PATH)~="string" then HOOK_PATH="hookinstance" end
+        else
+        if _skipHI then error("pHI["..pHIerr.."] path4:dead(hookfunction-noop)",0) end
+        local p2ok,p2err=pcall(function()
+            if type(XG)~="function" then error("getrawmetatable is "..type(XG),0) end
+            local mt=XG(game)
+            if type(mt)~="table" then error("getrawmetatable(game) is "..type(mt),0) end
+            if type(XS)=="function" then pcall(XS,mt,false) end
+            oldNC=mt.__namecall
+            if type(oldNC)~="function" then error("__namecall is "..type(oldNC),0) end
+            local h=hookFn
+            if type(XC)=="function" then h=XC(hookFn) end
+            mt.__namecall=h
+            if type(XS)=="function" then pcall(XS,mt,true) end
+        end)
+        if p2ok then
+            HOOK_PATH="rawmetatable (after p1: "..string.sub(tostring(p1err),1,48)..")"
+        else
+            local p3ok,p3err=pcall(function()
+                local mt=getmetatable(game)
+                if type(mt)~="table" then error("getmetatable(game) is "..type(mt),0) end
+                local ro=type(XS)=="function"
+                if ro then local o=pcall(XS,mt,false) if not o then ro=false end end
+                oldNC=mt.__namecall
+                if type(oldNC)~="function" then error("__namecall is "..type(oldNC),0) end
+                local h=hookFn
+                if type(XC)=="function" then h=XC(hookFn) end
+                mt.__namecall=h
+                if ro then pcall(XS,mt,true) end
+            end)
+            if p3ok then
+                HOOK_PATH="getmetatable (after p2: "..string.sub(tostring(p2err),1,48)..")"
+            else
+                if type(XHF)~="function" then error("path3 failed ("..string.sub(tostring(p3err),1,48).."); hookfunction is "..type(XHF),0) end
+                local done,errs={},{}
+                local function tryM(mname,cls)
+                    local fn
+                    if cls=="Workspace" then fn=workspace.Raycast
+                    else
+                        local inst0=Instance.new(cls)
+                        fn=inst0[mname]
+                    end
+                    if type(fn)~="function" then error(mname.." is "..type(fn),0) end
+                    local box={orig=fn,probing=false,hit=false}
+                    local wrapper=function(self,...)
+                        if box.probing then box.hit=true end
+                        return hookBody(mname,box.orig,self,...)
+                    end
+                    local cands={}
+                    if type(XC)=="function" then
+                        local okc,rc=pcall(XC,wrapper)
+                        if okc and type(rc)=="function" then cands[#cands+1]={rc,"cc"} end
+                    end
+                    cands[#cands+1]={wrapper,"lc"}
+                    local hooked=false
+                    local herrs={}
+                    for _,cd in ipairs(cands) do
+                        local hw,hwtag=cd[1],cd[2]
+                        local okh,ret=pcall(XHF,fn,hw)
+                        if not okh then
+                            herrs[#herrs+1]=hwtag..":"..string.sub(tostring(ret),1,45)
+                        else
+                            if type(ret)=="function" and ret~=hw and ret~=wrapper then box.orig=ret end
+                            if box.orig==hw or box.orig==wrapper then
+                                herrs[#herrs+1]=hwtag..":recursive"
+                            else
+                                box.probing=true
+                                box.hit=false
+                                local probeDone=false
+                                task.spawn(function()
+                                    pcall(function()
+                                        local pr=(cls=="Workspace") and workspace or Instance.new(cls)
+                                        pr[mname](pr,"selftest")
+                                    end)
+                                    probeDone=true
+                                end)
+                                for i=1,7 do
+                                    if box.hit or probeDone then break end
+                                    task.wait(0.1)
+                                end
+                                box.probing=false
+                                if box.hit then
+                                    hooked=true
+                                    break
+                                end
+                                herrs[#herrs+1]=hwtag..":no-hit"
+                            end
+                        end
+                    end
+                    if not hooked then
+                        error(mname..": closure did not run ("..table.concat(herrs,",")..")",0)
+                    end
+                    done[#done+1]=cls..":"..mname
+                    if cls=="RemoteEvent" and mname=="FireServer" then path4FS=true end
+                end
+                local tgt={{"FireServer","RemoteEvent"},{"FireServer","UnreliableRemoteEvent"},{"Raycast","Workspace"},{"InvokeServer","RemoteFunction"}}
+                for _,t in ipairs(tgt) do
+                    local ok,e,done=false,"timeout",false
+                    task.spawn(function()
+                        ok,e=pcall(tryM,t[1],t[2])
+                        done=true
+                    end)
+                    for i=1,25 do
+                        if done then break end
+                        task.wait(0.1)
+                    end
+                    if not ok then errs[#errs+1]=t[2]..":"..string.sub(tostring(e),1,60) end
+                end
+                if #done==0 then error("pHI["..string.sub(tostring(pHIerr),1,700).."] path4: "..table.concat(errs,"; "),0) end
+                HOOK_PATH="hookfunction["..table.concat(done,",").."]"..((#errs>0) and (" partial: "..table.concat(errs,"; ")) or "")
+            end
+        end
+        end
+    end
+end)
+
+if hkOk then
+    HOOK_OK=true
+    local pth=tostring(HOOK_PATH)
+    local skipFS=(string.find(pth,"hookfunction",1,true) and not path4FS) or string.find(pth,"[instance",1,true)
+    if skipFS then
+        pcall(function() print("[Axynth][Hook] OK via "..pth.." (install probes passed)") end)
+    else
+        local vB=ST._ncAny or 0
+        task.spawn(function()
+            pcall(function()
+                local r=Instance.new("RemoteEvent") r.Name="AxSelfTest"
+                r:FireServer("selftest")
+            end)
+        end)
+        for i=1,10 do
+            if (ST._ncAny or 0)>vB then break end
+            task.wait(0.1)
+        end
+        if (ST._ncAny or 0)>vB then
+            pcall(function() print("[Axynth][Hook] namecall OK via "..pth.." (self-test passed)") end)
+        else
+            HOOK_OK=false HOOK_ERR="installed via "..pth.." but closure never runs (no-op hook)"
+            pcall(function() print("[Axynth][Hook] "..HOOK_ERR) end)
+        end
+    end
+else
+    HOOK_OK=false HOOK_ERR=tostring(hkErr)
+    pcall(function() print("[Axynth][Hook] namecall FAILED: "..HOOK_ERR) end)
+end
+
+print("[Axynth] Anti-Ban v9 SAFE | Whitelist: "..(function() local c=0 for _ in pairs(whitelistRemotes) do c=c+1 end return c end)().." | Keywords: "..#blockedKeywords.." | Hooks: "..(HOOK_OK and 1 or 0)..(HOOK_PATH and (" via "..HOOK_PATH) or ""))
+
+-- Axynth Reborn Menu - PART 3 (final)
+-- Paste after Part 2. UI, tabs, features, keybinds, init bypass (auto-on-load).
+
+-- Utility functions referenced by hook system
+local function randomDelay()
+    return math.random(100,400)/1000
+end
+ST.isUsingExploit = false
+
+local function axSerStr(a)
+    local ok2,r=pcall(function()
+        return Http:JSONEncode(axEnc(a))
+    end)
+    if ok2 and type(r)=="string" then return r end
+    return ""
+end
+
+local function axEnc(v,d)
+    d=d or 0
+    if d>7 then return nil end
+    local t=typeof(v)
+    if t=="string" then return v end
+    if t=="boolean" then return v end
+    if t=="number" then
+        if v~=v or v==math.huge or v==-math.huge then return 0 end
+        return v
+    end
+    if t=="Instance" then return {__t="i",p=v:GetFullName()} end
+    if t=="Vector3" then return {__t="v",x=v.X,y=v.Y,z=v.Z} end
+    if t=="CFrame" then return {__t="c",c={v:GetComponents()}} end
+    if t=="EnumItem" then return {__t="e",s=tostring(v)} end
+    if t=="table" then
+        local n=#v
+        local seq=false
+        if n>0 then
+            seq=true
+            local cnt=0
+            for k in pairs(v) do
+                cnt=cnt+1
+                if type(k)~="number" or k<1 or k%1~=0 then seq=false break end
+            end
+            if cnt~=n then seq=false end
+        end
+        if seq then
+            local o={}
+            for i=1,n do o[i]=axEnc(v[i],d+1) end
+            return o
+        end
+        local o={}
+        for k,val in pairs(v) do
+            local e=axEnc(val,d+1)
+            if e~=nil then o[tostring(k)]=e end
+        end
+        return o
+    end
+    return nil
+end
+
+local function axResolvePath(p)
+    if type(p)~="string" then return nil end
+    local cur=game
+    for part in string.gmatch(p,"[^%.]+") do
+        if not cur then return nil end
+        cur=cur:FindFirstChild(part)
+    end
+    return cur
+end
+
+local function axSaveLearn()
+    pcall(function()
+        if not ST._lsForce and tick()-(ST._lsT or 0)<5 then return end
+        ST._lsForce=false
+        ST._lsT=tick()
+        local out={}
+        local lg=ST._learnLog
+        if lg then
+            for path,arr in pairs(lg) do
+                if #out>=25 then break end
+                local rec=arr and arr[1]
+                if rec and rec.args then
+                    table.insert(out,{p=path,s=rec.sig or "",a=axEnc(rec.args)})
+                end
+            end
+        end
+        writefile("axynth_learn.json",Http:JSONEncode(out))
+        if ST._capLines and #ST._capLines>0 then
+            pcall(function() writefile("axynth_capture.txt",table.concat(ST._capLines,"\n")) end)
+        end
+    end)
+end
+
+local function axLoadLearn()
+    pcall(function()
+        if not isfile("axynth_learn.json") then return end
+        local raw=readfile("axynth_learn.json")
+        if type(raw)~="string" or raw=="" then return end
+        local data=Http:JSONDecode(raw)
+        if type(data)~="table" then return end
+        local function dec(v,d)
+            d=d or 0
+            if d>7 then return v end
+            if type(v)~="table" then return v end
+            local tg=v.__t
+            if tg=="i" then return axResolvePath(v.p) or v.p end
+            if tg=="v" then return Vector3.new(v.x or 0,v.y or 0,v.z or 0) end
+            if tg=="c" then
+                local ok2,cf=pcall(function() return CFrame.new(unpack(v.c)) end)
+                if ok2 then return cf end
+                return v
+            end
+            if tg=="e" then
+                local cls,it=tostring(v.s or ""):match("^Enum%.([^.]+)%.(.+)$")
+                if cls and Enum[cls] and Enum[cls][it] then return Enum[cls][it] end
+                return v.s
+            end
+            local o={}
+            for k,val in pairs(v) do o[k]=dec(val,d+1) end
+            return o
+        end
+        ST._learnLog=ST._learnLog or {}
+        for _,e in ipairs(data) do
+            if type(e)=="table" and type(e.p)=="string" and type(e.a)=="table" then
+                local args=dec(e.a)
+                if type(args)=="table" then
+                    local arr=ST._learnLog[e.p] or {}
+                    table.insert(arr,1,{sig=e.s or "",t=tick(),inst=axResolvePath(e.p),path=e.p,args=args})
+                    while #arr>6 do table.remove(arr) end
+                    ST._learnLog[e.p]=arr
+                end
+            end
+        end
+    end)
+end
+pcall(axLoadLearn)
+
+-- // UI helpers
 local TH = {p=Color3.fromRGB(15,15,15),s=Color3.fromRGB(22,22,22),b=Color3.fromRGB(30,30,30),bh=Color3.fromRGB(45,45,45),t=Color3.fromRGB(230,230,230),a=Color3.fromRGB(255,255,255),g=Color3.fromRGB(80,255,120),r=Color3.fromRGB(255,80,80)}
 local KB = {}
 local KBMode={}
@@ -578,7 +1484,7 @@ local function tog(p,t,gf,fn,id)
         twFast(b,{BackgroundColor3=TH.a},0.08)
         wait(0.08)
         local newState = not gf()
-        local okE,eE=pcall(fn, newState)  -- FIX: pass state to fn
+        local okE,eE=pcall(fn, newState)
         if not okE then
             pcall(function() print("[Axynth][tog] "..tostring(t)..": "..tostring(eE)) end)
             pcall(function() ntf("Error",tostring(t)..": "..tostring(eE),7) end)
@@ -599,7 +1505,7 @@ local function tog(p,t,gf,fn,id)
     return b
 end
 
--- Main ScreenGui + Frame
+-- // Main ScreenGui + Frame
 local SG=Instance.new("ScreenGui")
 SG.Name="AxynthMenu"
 SG.ResetOnSpawn=false
@@ -734,7 +1640,10 @@ tw(tabs["home"].btn,{BackgroundColor3=TH.a,TextColor3=Color3.fromRGB(15,15,15)},
 local allToggles={}
 _G.AxST=ST
 
--- ============ HOME TAB ============
+-- // ESP Config
+local CFG = {ESPColor=Color3.fromRGB(255,0,0),ESPOutlineColor=Color3.new(1,1,1),ESPFillAlpha=0.5,ESPOutlineEnabled=true,ESPFillEnabled=true,ESPShowName=true,ESPShowHealth=true,ESPShowDistance=true,ESPShowTracer=false,ESPTracerColor=Color3.fromRGB(255,0,0),ESPTextColor=Color3.new(1,1,1),ESPThickness=2,ESP2D=false,ESPMaxDist=5000}
+
+-- // HOME TAB
 local tH=tF["home"]
 lbl(tH,">> SPEED")
 btn(tH,"Speed 40",function()
@@ -874,7 +1783,7 @@ table.insert(allToggles,tog(tH,"Car Godmode",function() return ST.carGod end, ST
 table.insert(allToggles,tog(tH,"Infinite Fuel",function() return ST.infFuel end, ST.toggleInfFuel, "inffuel"))
 table.insert(allToggles,tog(tH,"No Brake",function() return ST.noBrake end, ST.toggleNoBrake, "nobrake"))
 
--- ============ WORLD TAB ============
+-- // WORLD TAB
 local tW=tF["world"]
 lbl(tW,">> MONEY / ITEMS")
 local moneyBtn=Instance.new("TextButton")
@@ -1018,7 +1927,7 @@ btn(tW,"Dump All Remotes", function()
     pcall(function() setclipboard(msg) end)
 end,"dumprems")
 
--- ============ PLAYER TAB ============
+-- // PLAYER TAB
 local tPl=tF["plr"]
 table.insert(allToggles,tog(tPl,"Godmode",function() return ST.godmodeLoop end,function(state)
     ST.godmodeLoop=state
@@ -1060,33 +1969,10 @@ table.insert(allToggles,tog(tPl,"Invisible",function() return ST.invisible end,f
     ntf("Invisible",ST.invisible and "ON" or "OFF")
 end,"invisible"))
 
--- Axynth Reborn Menu - PART 3 (final)
--- Paste after Part 2. Exploit tab, Settings tab, keybinds, init bypass (auto-on-load).
-
--- Keybind display helper
-local function getKeyDisplay(key)
-    if not key then return "NONE" end
-    local s=tostring(key)
-    s=s:gsub("Enum.KeyCode%.","")
-    s=s:gsub("Enum.UserInputType%.MouseButton2","RMB")
-    s=s:gsub("Enum.UserInputType%.MouseButton1","LMB")
-    s=s:gsub("Enum.UserInputType%.MouseButton3","MMB")
-    s=s:gsub("Enum.UserInputType%.","")
-    return s
-end
-local function refreshKBBtns()
-    for id,kb in pairs(kbBtns) do
-        if kb and kb.Parent then
-            kb.Text=getKeyDisplay(KB[id])
-            kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
-        end
-    end
-end
-
--- ============ EXPLOIT TAB ============
+-- // EXPLOIT TAB
 local tEx=tF["exploit"]
 lbl(tEx,">> ANTI-BAN (AUTO ON LOAD)")
-local bypassBtn=btn(tEx,"Reinstall Anticheat Bypass", function()
+btn(tEx,"Reinstall Anticheat Bypass", function()
     pcall(function()
         local ok, mt = pcall(getrawmetatable, game)
         if ok then
@@ -1126,7 +2012,7 @@ btn(tEx,"Spy Test", function()
 end,"spytest")
 btn(tEx,"Open Remote Inspector", openRemoteInspector, "inspect")
 
--- ============ SETTINGS TAB ============
+-- // SETTINGS TAB
 local tSe=tF["set"]
 lbl(tSe,">> THEME")
 btn(tSe,"Dark Purple",function()
@@ -1152,7 +2038,7 @@ btn(tSe,"Save Config",function()
         local cfg={kb={},kbm={}}
         for id,key in pairs(KB) do cfg.kb[id]=tostring(key) end
         for id,m in pairs(KBMode) do cfg.kbm[id]=m end
-        writefile("AxynthConfig.json",game:GetService("HttpService"):JSONEncode(cfg))
+        writefile("AxynthConfig.json",Http:JSONEncode(cfg))
         ntf("Config","Saved to AxynthConfig.json!")
     end)
 end,"savecfg")
@@ -1161,7 +2047,7 @@ btn(tSe,"Load Config",function()
         if readfile then
             local raw=readfile("AxynthConfig.json")
             if raw then
-                local cfg=game:GetService("HttpService"):JSONDecode(raw)
+                local cfg=Http:JSONDecode(raw)
                 if cfg.kb then
                     for id,str in pairs(cfg.kb) do
                         local kcn=str:match("Enum%.KeyCode%.(.+)")
@@ -1176,6 +2062,26 @@ btn(tSe,"Load Config",function()
         end
     end)
 end,"loadcfg")
+
+-- Keybind helpers
+local function getKeyDisplay(key)
+    if not key then return "NONE" end
+    local s=tostring(key)
+    s=s:gsub("Enum.KeyCode%.","")
+    s=s:gsub("Enum.UserInputType%.MouseButton2","RMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton1","LMB")
+    s=s:gsub("Enum.UserInputType%.MouseButton3","MMB")
+    s=s:gsub("Enum.UserInputType%.","")
+    return s
+end
+local function refreshKBBtns()
+    for id,kb in pairs(kbBtns) do
+        if kb and kb.Parent then
+            kb.Text=getKeyDisplay(KB[id])
+            kb.TextColor3=(KBMode[id]=="hold") and Color3.fromRGB(255,200,80) or TH.a
+        end
+    end
+end
 
 -- Input handling
 U.InputBegan:Connect(function(inp,gpe)
@@ -1256,7 +2162,7 @@ U.InputEnded:Connect(function(inp)
     end
 end)
 
--- ============ INIT: Anticheat bypass runs INSTANTLY on load (no keybind) ============
+-- Init: Anticheat bypass runs INSTANTLY on load (no keybind)
 task.spawn(function()
     pcall(function()
         local ok, mt = pcall(getrawmetatable, game)
